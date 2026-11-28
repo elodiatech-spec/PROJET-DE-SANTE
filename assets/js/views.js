@@ -582,33 +582,72 @@ function carteDocumentsDossier(actif, pros) {
     </div>`;
 }
 
-/** 5. Signature interne : liens personnels, suivi, relance par courriel. */
+/** Courriel (brouillon Gmail) à un signataire : premier envoi du lien personnel, ou relance. */
+function courrielSignature(x, relance) {
+  const corps = relance
+    ? `Bonjour ${x.nom},\n\nJe me permets de vous relancer : le document « ${x.docTitre} » attend encore votre signature. Il se lit et se signe en quelques instants à l'adresse suivante (lien personnel, à ne pas transférer) :\n${x.lien}\n\nBien cordialement,\nElodiaTech`
+    : `Bonjour ${x.nom},\n\nMerci de lire et signer le document « ${x.docTitre} » à l'adresse suivante (lien personnel, à ne pas transférer) :\n${x.lien}\n\nBien cordialement,\nElodiaTech`;
+  return lienGmail(x.email, `${relance ? 'Rappel — ' : ''}Signature — ${x.docTitre}`, corps);
+}
+
+/** Courriel au client pour un acte placé sur un parapheur externe (DocuSeal, WM Goodflag). */
+function courrielParapheur(s, relance) {
+  const p = Store.projet();
+  const corps = `Bonjour,\n\n${relance ? 'Je me permets de vous relancer : l' : 'L'}'acte « ${s.titre} » est prêt à être signé en ligne. Après authentification, la signature prend quelques minutes :\n${s.url}\n\nBien cordialement,\nElodiaTech`;
+  return lienGmail(p?.client?.email, `${relance ? 'Rappel — ' : ''}${p?.nom || ''} — signature de « ${s.titre} »`, corps);
+}
+
+/** Pièce du dépôt visée par une demande de signature, en pastille. */
+function pastillePiece(pieceId) {
+  const pi = pieceId ? Store.pieces().find((x) => x.id === pieceId) : null;
+  return pi ? badge(`Dépôt : ${pi.nom}`, 'info', 'fa-solid fa-paperclip') : '';
+}
+
+/** Suivi des signatures internes : liens personnels, envois, relances, refus, exemplaire signé. */
 function carteSignaturesInternes(actif) {
   const sig = Store.signataires();
   const parDoc = {};
-  sig.forEach((x) => { (parDoc[x.docId] = parDoc[x.docId] || { titre: x.docTitre, liste: [] }).liste.push(x); });
-  const courriel = (x) => `mailto:${encodeURIComponent(x.email || '')}?subject=${encodeURIComponent(`Signature — ${x.docTitre}`)}&body=${encodeURIComponent(
-    `Bonjour ${x.nom},\n\nMerci de lire et signer le document « ${x.docTitre} » à l'adresse suivante (lien personnel, à ne pas transférer) :\n${x.lien}\n\nBien cordialement,\nElodiaTech`)}`;
+  sig.forEach((x) => { (parDoc[x.docId] = parDoc[x.docId] || { titre: x.docTitre, signatureId: x.signatureId, piece: x.piece, liste: [] }).liste.push(x); });
+  const etat = (x) => {
+    if (x.statut === 'signe') return `<span class="text-xs text-ok"><i class="fa-solid fa-check"></i> signé le ${esc(Dates.format(String(x.signeLe).slice(0, 10)))}</span>`;
+    if (x.statut === 'refuse') return `<span class="text-xs text-danger"><i class="fa-solid fa-ban"></i> refusé le ${esc(Dates.format(x.refusLe))} : ${esc(x.motifRefus)}</span>`;
+    if (!x.envoyeLe) return '<span class="text-xs text-warn"><i class="fa-solid fa-envelope"></i> lien à envoyer</span>';
+    const dernier = x.relanceLe || x.envoyeLe;
+    const nb = x.nbRelances ? ` · relancé ${x.nbRelances} fois` : '';
+    return `<span class="text-xs ${Store.signataireARelancer(x) ? 'text-warn' : 'text-muted'}"><i class="fa-solid fa-paper-plane"></i> envoyé le ${esc(Dates.format(x.envoyeLe))}${nb}`
+      + `${Store.signataireARelancer(x) ? ` · sans signature depuis ${-Dates.daysUntil(dernier)} jours : à relancer` : ''}</span>`;
+  };
   return `<div class="card">
       <div class="card__head"><div>
         <h3 class="card__title"><i class="fa-solid fa-pen-nib"></i> Signature interne</h3>
-        <p class="card__subtitle">Signature interne (gratuite) pour les lettres d'engagement, chartes et le projet de santé : chaque signataire reçoit un lien
-          personnel, lit le PDF, tape son nom et approuve ; un certificat est créé quand tous ont signé. Les statuts et actes juridiques passent par
-          DocuSeal ou WM Goodflag (Validation & signatures).</p>
+        <p class="card__subtitle">Pour les lettres d'engagement, chartes et le projet de santé : chaque signataire reçoit un lien personnel, lit le PDF, tape son nom et approuve, ou refuse en indiquant le motif.
+          Quand tous ont signé, le PDF signé est archivé dans le dossier du client avec un certificat, et rattaché à la pièce du dépôt choisie.
+          Les statuts et actes juridiques passent par DocuSeal ou WM Goodflag (Validation & signatures). Vous envoyez vous-même les courriels : l'application en garde la trace
+          et signale les relances à faire après ${DELAI_RELANCE_SIGNATURE_JOURS} jours.</p>
       </div>
         <button class="btn btn--sm btn--primary" data-action="atelier-signer" ${actif ? '' : 'disabled'}><i class="fa-solid fa-pen-nib"></i> Faire signer un document</button>
       </div>
       ${Object.keys(parDoc).length ? Object.values(parDoc).map((d) => {
         const faits = d.liste.filter((x) => x.statut === 'signe').length;
+        const refuses = d.liste.filter((x) => x.statut === 'refuse').length;
+        const acte = Store.liste('signatures').find((s) => s.id === d.signatureId);
+        const complet = faits === d.liste.length;
         return `<div class="card card--flat" style="margin-bottom:8px">
           <div class="row-between"><strong class="text-sm">${esc(d.titre)}</strong>
-            ${badge(`${faits} / ${d.liste.length} signé${faits > 1 ? 's' : ''}`, faits === d.liste.length ? 'ok' : 'warn')}</div>
+            <span class="row-tight">${pastillePiece(d.piece)}${refuses ? badge(`${refuses} refus`, 'danger', 'fa-solid fa-ban') : ''}
+              ${badge(`${faits} / ${d.liste.length} signé${faits > 1 ? 's' : ''}`, complet ? 'ok' : 'warn')}</span></div>
+          ${complet && acte?.url && urlSure(acte.url) ? `<div class="row-tight" style="margin-top:6px">
+            <a class="btn btn--sm" href="${esc(urlSure(acte.url))}" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-file-pdf"></i> PDF signé</a>
+            ${urlSure(acte.certificat) ? `<a class="btn btn--sm btn--ghost" href="${esc(urlSure(acte.certificat))}" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-certificate"></i> Certificat</a>` : ''}
+          </div>` : ''}
           <div class="stack-xs" style="margin-top:6px">${d.liste.map((x) => `<div class="row-between text-sm">
-            <span>${esc(x.nom)}${x.qualite ? ` <span class="text-muted">· ${esc(x.qualite)}</span>` : ''}</span>
-            ${x.statut === 'signe' ? `<span class="text-xs text-ok"><i class="fa-solid fa-check"></i> signé le ${esc(String(x.signeLe).slice(0, 10))}</span>`
+            <span>${esc(x.nom)}${x.qualite ? ` <span class="text-muted">· ${esc(x.qualite)}</span>` : ''}<br>${etat(x)}</span>
+            ${x.statut === 'signe' ? ''
               : `<span class="row-tight">
-                  ${x.email ? `<a class="btn btn--sm" href="${esc(courriel(x))}"><i class="fa-solid fa-envelope"></i> Courriel</a>` : '<span class="text-xs text-warn">sans courriel</span>'}
-                  <button class="btn btn--sm btn--ghost" data-action="copier-texte" data-texte="${esc(x.lien)}"><i class="fa-solid fa-link"></i> Lien</button>
+                  ${x.statut === 'refuse' ? '' : (x.email
+                    ? `<button class="btn btn--sm ${Store.signataireARelancer(x) ? 'btn--primary' : ''}" data-action="sig-courriel" data-id="${esc(x.id)}"><i class="fa-solid fa-envelope"></i> ${x.envoyeLe ? 'Relancer' : 'Écrire'}</button>`
+                    : '<span class="text-xs text-warn">sans courriel</span>')}
+                  ${x.statut === 'refuse' ? '' : `<button class="btn btn--sm btn--ghost" data-action="copier-texte" data-texte="${esc(x.lien)}"><i class="fa-solid fa-link"></i> Lien</button>`}
                   <button class="btn btn--sm btn--ghost" data-action="atelier-annuler-signataire" data-id="${esc(x.id)}" aria-label="Retirer"><i class="fa-solid fa-xmark"></i></button>
                 </span>`}</div>`).join('')}</div></div>`;
       }).join('') : empty('Aucune signature en cours', 'Choisissez un document de l\'espace Documents et ses signataires.', 'fa-solid fa-pen-nib')}
@@ -2484,7 +2523,7 @@ const Views = {
   signatures() {
     const expert = Store.estExpert();
     // La signature interne a sa propre carte (expert) : on ne la répète pas dans la liste du parapheur.
-    const liste = Store.liste('signatures').filter((x) => !(expert && /^Signature interne/.test(x.desc || '')));
+    const liste = Store.liste('signatures').filter((x) => !(expert && Store.circuitSignature(x) === 'interne'));
     const enAttente = liste.filter((s) => s.statut === 'a_signer');
     const signes = liste.filter((s) => s.statut === 'signe');
 
@@ -2498,6 +2537,10 @@ const Views = {
           </div>
           <h4>${esc(s.titre)}</h4>
           <p class="text-xs text-muted" style="margin:4px 0 12px">${esc(s.desc)}</p>
+          ${s.piece ? `<div style="margin-bottom:8px">${pastillePiece(s.piece)}</div>` : ''}
+          ${expert && s.statut === 'a_signer' && urlSure(s.url) ? `<p class="text-xs ${Store.parapheurARelancer(s) ? 'text-warn' : 'text-muted'}" style="margin:0 0 8px">
+              ${s.envoye ? `<i class="fa-solid fa-paper-plane"></i> Envoyé au client le ${esc(Dates.format(s.envoye))}${s.relance ? `, relancé le ${esc(Dates.format(s.relance))}` : ''}${Store.parapheurARelancer(s) ? ' : à relancer' : ''}`
+                         : '<i class="fa-solid fa-envelope"></i> Lien pas encore envoyé au client'}</p>` : ''}
           ${expert ? `
             <div class="field" style="margin-bottom:10px">
               <label class="field__label">Lien du parapheur électronique</label>
@@ -2520,6 +2563,8 @@ const Views = {
                        <i class="fa-solid fa-arrow-up-right-from-square"></i>
                      </a>`
                   : `<button class="btn btn--sm" data-action="apercu-signature" data-id="${esc(s.id)}"><i class="fa-solid fa-eye"></i> Consulter</button>`)}
+            ${expert && s.statut === 'a_signer' && lien
+              ? `<button class="btn btn--sm ${Store.parapheurARelancer(s) ? 'btn--primary' : ''}" data-action="sig-parapheur-courriel" data-id="${esc(s.id)}"><i class="fa-solid fa-envelope"></i> ${s.envoye ? 'Relancer le client' : 'Écrire au client'}</button>` : ''}
             ${expert && s.statut === 'a_signer'
               ? `<button class="btn btn--ok btn--sm" data-action="marquer-signe" data-id="${esc(s.id)}"><i class="fa-solid fa-check"></i> Marquer comme signé</button>` : ''}
           </div>

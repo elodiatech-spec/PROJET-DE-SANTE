@@ -530,3 +530,14 @@ Onglet de « Documents & signatures », réservé à l'expert. Règlement commun
 - **Numérotation** continue par série et par année (D26-00001, F26-00001). Une facture ne se supprime pas : elle s'annule, et sa tranche redevient à émettre.
 - **Paiements et relances** : date et mode de paiement ; relance en trois niveaux (rappel courtois, relance ferme après 15 jours, mise en demeure après 30 jours) avec courriel prêt à envoyer dans Gmail ; l'expert envoie lui-même puis consigne la relance. Notifications : facture échue, acompte ou solde à émettre.
 - Données : onglet `Facturation` (créé à la première écriture), lu et écrit par l'expert seul. Tests : `tests/facturation.mjs` (serveur, 42 contrôles) et `tests/facturation-logique.mjs` (application et cohérence avec le script, 26 contrôles).
+
+## Signatures : suivi, relances, dépôt (29 novembre 2026)
+
+- **Deux circuits, un seul suivi** : signature interne (lien personnel par signataire) et parapheur externe (DocuSeal, WM Goodflag). Chaque demande porte son circuit (`circuit`) ; les demandes anciennes sont reconnues d'après leur description.
+- **Envois et relances tracés** : le bouton « Écrire » / « Relancer » ouvre un brouillon Gmail et note la date d'envoi, puis les relances (colonnes `envoye_le`, `relance_le`, `nb_relances` de l'onglet Signataires ; `envoye`, `relance` de l'onglet Signatures pour un parapheur). Rien n'est envoyé automatiquement. Délai de relance : `DELAI_RELANCE_SIGNATURE_JOURS` (7 jours).
+- **Refus** : la page de signature permet de refuser en indiquant le motif ; l'acte passe à « refusé » et une alerte apparaît chez l'expert.
+- **Intégrité** : si le document change entre la première et la dernière signature, la signature est refusée et le circuit doit être relancé.
+- **Exemplaire signé** : quand tous ont signé, le PDF est archivé dans le dossier du client (« … — signé.pdf »), avec le certificat (empreinte SHA-256 du PDF archivé). Si une pièce du dépôt est choisie, le PDF signé y est rattaché et remplace la version non signée du même document ; les autres documents de la pièce restent en place. Pour un parapheur externe, « Marquer comme signé » demande le lien de l'exemplaire signé et la pièce.
+- **Colonnes ajoutées à la volée** dans les onglets existants (`completerEntetes_`), sans manipulation dans la feuille.
+- **Notifications (expert)** : refus, signatures à relancer, liens à envoyer.
+- Tests : `tests/signature.mjs` (serveur), `tests/signature-logique.mjs` (application).

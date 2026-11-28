@@ -36,7 +36,8 @@ function feuilleSimulee(nom, entetes, lignes) {
     getDataRange: () => ({ getValues: () => grille.map((l) => l.slice()) }),
     getLastRow: () => grille.length,
     getLastColumn: () => entetes.length,
-    getRange: (ligne, colonne) => ({
+    getRange: (ligne, colonne, nl, nc) => ({
+      getValues: () => [grille[ligne - 1].slice(colonne - 1, nc ? colonne - 1 + nc : undefined)],
       setValue: (v) => { while (grille.length < ligne) grille.push(entetes.map(() => '')); grille[ligne - 1][colonne - 1] = v; },
       getValue: () => grille[ligne - 1][colonne - 1],
       setValues: (v) => { grille[ligne - 1] = v[0].slice(); return { setFontWeight: () => ({ setFontColor: () => ({ setBackground: () => {} }) }) }; },

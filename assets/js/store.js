@@ -1010,6 +1010,38 @@ const Store = {
       }
     }
 
+    // Signatures : refus, relances à faire, liens à envoyer (expert).
+    if (this.estExpert()) {
+      const refus = this.signataires(projetId).filter((x) => x.statut === 'refuse');
+      if (refus.length) {
+        n.push({
+          ton: 'danger', icone: 'fa-solid fa-ban',
+          titre: `${refus.length} signature${refus.length > 1 ? 's' : ''} refusée${refus.length > 1 ? 's' : ''}`,
+          texte: refus.map((x) => `${x.nom} : ${x.motifRefus}`).slice(0, 2).join(' · '),
+          route: 'signatures',
+        });
+      }
+      const rel = this.signaturesARelancer(projetId);
+      const nbRel = rel.signataires.length + rel.parapheurs.length;
+      if (nbRel) {
+        n.push({
+          ton: 'warn', icone: 'fa-solid fa-pen-nib',
+          titre: `${nbRel} signature${nbRel > 1 ? 's' : ''} à relancer`,
+          texte: [...rel.signataires.map((x) => `${x.nom} : ${x.docTitre}`), ...rel.parapheurs.map((x) => x.titre)].slice(0, 2).join(' · '),
+          route: 'signatures',
+        });
+      }
+      const aEnvoyer = this.signataires(projetId).filter((x) => x.statut === 'en_attente' && !x.envoyeLe);
+      if (aEnvoyer.length) {
+        n.push({
+          ton: 'info', icone: 'fa-solid fa-envelope',
+          titre: `${aEnvoyer.length} lien${aEnvoyer.length > 1 ? 's' : ''} de signature à envoyer`,
+          texte: aEnvoyer.map((x) => x.nom).slice(0, 3).join(' · '),
+          route: 'signatures',
+        });
+      }
+    }
+
     // Pièces à fournir : seulement si le projet a des financements en jeu.
     const projetCourant = this.projet(projetId);
     if (projetCourant && FORMULES[projetCourant.formule]?.lots.includes('LC')) {
@@ -2156,13 +2188,14 @@ const Store = {
   },
 
   /** Liens de signature personnels pour un document ; suivi dans Validation & signatures. */
-  async preparerSignature({ titre, docUrl, signataires }) {
+  async preparerSignature({ titre, docUrl, signataires, piece = '', categorie = '' }) {
     const signatureId = idUnique('s');
-    const rep = await this._appelExpert('preparerSignature', { titre, docUrl, signataires, signatureId });
+    const rep = await this._appelExpert('preparerSignature', { titre, docUrl, signataires, signatureId, piece, categorie });
     this.commit((s) => {
       const id = s.projetActifId;
       if (!s.signatures[id]) s.signatures[id] = [];
-      s.signatures[id].unshift({ id: signatureId, titre, desc: `Signature interne — ${signataires.length} signataire(s)`, statut: 'a_signer', date: Dates.today(), url: docUrl });
+      s.signatures[id].unshift({ id: signatureId, titre, desc: `Signature interne — ${signataires.length} signataire(s)`, statut: 'a_signer', date: Dates.today(), url: docUrl,
+        circuit: 'interne', piece, certificat: '', envoye: '', relance: '' });
       s.signataires[id] = rep.signataires || [];
     });
     this._pousserItem('signatures', this.liste('signatures').find((x) => x.id === signatureId));
@@ -2172,6 +2205,67 @@ const Store = {
   async annulerSignataire(id) {
     const rep = await this._appelExpert('annulerSignature', { id });
     this.commit((s) => { s.signataires[s.projetActifId] = rep.signataires || []; });
+  },
+
+  /** Circuit d'une demande : « interne » (liens personnels) ou « parapheur » (DocuSeal, WM Goodflag). Les demandes anciennes n'ont pas de champ. */
+  circuitSignature(s) {
+    return s.circuit || (/^Signature interne/.test(s.desc || '') ? 'interne' : 'parapheur');
+  },
+
+  /** Trace d'un courriel envoyé à un signataire : premier envoi, puis relances. */
+  async suiviSignataire(id) {
+    const rep = await this._appelExpert('suiviSignature', { id });
+    this.commit((s) => { s.signataires[s.projetActifId] = rep.signataires || []; });
+  },
+
+  /** Même trace pour une demande sur parapheur externe (suivie sur l'acte lui-même). */
+  suiviParapheur(sigId) {
+    const sig = this.liste('signatures').find((x) => x.id === sigId);
+    if (!sig) return;
+    this.majSignature(sigId, sig.envoye ? { relance: Dates.today() } : { envoye: Dates.today() });
+  },
+
+  /** Jours écoulés depuis le dernier contact (envoi ou relance), ou null si rien n'a été envoyé. */
+  _joursSansSignature(dernierContact) {
+    return dernierContact ? -Dates.daysUntil(dernierContact) : null;
+  },
+
+  signataireARelancer(x) {
+    if (!x || x.statut !== 'en_attente') return false;
+    const j = this._joursSansSignature(x.relanceLe || x.envoyeLe);
+    return j !== null && j >= DELAI_RELANCE_SIGNATURE_JOURS;
+  },
+
+  parapheurARelancer(s) {
+    if (!s || this.circuitSignature(s) !== 'parapheur' || s.statut !== 'a_signer') return false;
+    const j = this._joursSansSignature(s.relance || s.envoye);
+    return j !== null && j >= DELAI_RELANCE_SIGNATURE_JOURS;
+  },
+
+  signaturesARelancer(projetId) {
+    return {
+      signataires: this.signataires(projetId).filter((x) => this.signataireARelancer(x)),
+      parapheurs: this.liste('signatures', projetId).filter((s) => this.parapheurARelancer(s)),
+    };
+  },
+
+  /** Acte signé sur un parapheur externe : lien de l'exemplaire signé et pièce du dépôt qu'il vient compléter. */
+  validerSignature(sigId, { url = '', piece } = {}) {
+    const sig = this.liste('signatures').find((x) => x.id === sigId);
+    if (!sig) return;
+    const pieceFinale = piece === undefined ? (sig.piece || '') : piece;
+    this.majSignature(sigId, { statut: 'signe', date: Dates.today(), piece: pieceFinale, ...(url ? { url } : {}) });
+    if (url && pieceFinale) this.rattacherExemplaireSigne({ nom: `${sig.titre} — signé`, url, piece: pieceFinale });
+  },
+
+  /** L'exemplaire signé prend la place de la version non signée dans la pièce du dépôt. */
+  rattacherExemplaireSigne({ nom, url, piece }) {
+    // Seule la version non signée du même acte lui cède la place ; les autres documents de la pièce restent.
+    const base = nom.replace(/ — signé$/, '').toLowerCase();
+    this.liste('documents').filter((d) => d.piece === piece && String(d.nom || '').toLowerCase().replace(/\.[a-z0-9]{2,4}$/, '') === base)
+      .forEach((d) => this.majDocument(d.id, { piece: '' }));
+    const cat = this.pieces().find((p) => p.id === piece)?.cat || 'Juridique';
+    this.ajouterDocument({ nom, url, cat, type: 'pdf', auteur: 'ElodiaTech', piece });
   },
 
   /* ---- Facturation (expert) ---- */
@@ -2402,7 +2496,7 @@ const Store = {
       const desc = `${mode.label}${mode.detail ? ` (${mode.detail})` : ''} — version ${etat.version || 1}.`;
       const sig = this.liste('signatures').find((x) => x.titre === def.titre && x.statut === 'a_signer');
       if (sig) this.majSignature(sig.id, { desc, date: Dates.today() });
-      else this.ajouterSignature({ titre: def.titre, desc });
+      else this.ajouterSignature({ titre: def.titre, desc, circuit: 'parapheur', piece: PIECE_DEPOT_ACTE[acteId] || '' });
     }
 
     const projet = this.projet();

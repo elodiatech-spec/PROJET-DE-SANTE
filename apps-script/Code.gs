@@ -97,7 +97,12 @@ var ONGLETS = {
     "desc",
     "statut",
     "date",
-    "url"
+    "url",
+    "circuit",
+    "piece",
+    "certificat",
+    "envoye",
+    "relance"
   ],
   "Messages": [
     "projet_id",
@@ -189,7 +194,8 @@ var ONGLETS = {
   // Signature électronique simple (interne) : un jeton par signataire et par document.
   "Signataires": [
     "projet_id", "id", "signature_id", "doc_id", "doc_titre", "nom", "email", "qualite",
-    "jeton", "statut", "signe_le", "nom_saisi", "empreinte", "cree_le"
+    "jeton", "statut", "signe_le", "nom_saisi", "empreinte", "cree_le",
+    "envoye_le", "relance_le", "nb_relances", "refus_le", "motif_refus", "piece", "categorie"
   ],
   // Envois aux administrations et organismes : suivi, pièces, accusés, relances (expert seul).
   "Envois": [
@@ -237,7 +243,7 @@ function emetteur_() {
 
 var ENTITES_PAR_PROJET = {
   documents:     { onglet: 'Documents',     champs: ['id', 'nom', 'cat', 'type', 'taille', 'date', 'auteur', 'url', 'piece'] },
-  signatures:    { onglet: 'Signatures',    champs: ['id', 'titre', 'desc', 'statut', 'date', 'url'] },
+  signatures:    { onglet: 'Signatures',    champs: ['id', 'titre', 'desc', 'statut', 'date', 'url', 'circuit', 'piece', 'certificat', 'envoye', 'relance'] },
   messages:      { onglet: 'Messages',      champs: ['id', 'auteur', 'role', 'texte', 'date'] },
   evenements:    { onglet: 'Evenements',    champs: ['id', 'titre', 'type', 'canal', 'date', 'heure', 'lieu', 'lien'] },
   comptesRendus: { onglet: 'ComptesRendus', champs: ['id', 'date', 'objet', 'type', 'participants', 'decisions', 'statut', 'lien_meet', 'lien_doc'] },
@@ -2907,7 +2913,7 @@ var ECRITURE = {
   },
   signatures: {
     onglet: 'Signatures', cles: ['projet_id', 'id'],
-    champs: { titre: 'titre', desc: 'desc', statut: 'statut', date: 'date', url: 'url' }
+    champs: { titre: 'titre', desc: 'desc', statut: 'statut', date: 'date', url: 'url', circuit: 'circuit', piece: 'piece', certificat: 'certificat', envoye: 'envoye', relance: 'relance' }
   },
   messages: {
     onglet: 'Messages', cles: ['projet_id', 'id'],
@@ -3022,12 +3028,13 @@ function doPost(e) {
         ? redigerChapitre(requete) : suivreRedaction(requete) });
     }
     // Documents du dossier et signatures internes : réservés à l'expert.
-    if (['genererLettresEngagement', 'copierModele', 'preparerSignature', 'annulerSignature'].indexOf(requete.action) !== -1) {
+    if (['genererLettresEngagement', 'copierModele', 'preparerSignature', 'annulerSignature', 'suiviSignature'].indexOf(requete.action) !== -1) {
       if (acces.role !== 'expert') throw new Error('Réservé à l\'expert.');
       verrou.waitLock(25000);
       if (requete.action === 'genererLettresEngagement') return json({ ok: true, lettres: genererLettresEngagement(requete) });
       if (requete.action === 'copierModele') return json({ ok: true, document: copierModele(requete) });
       if (requete.action === 'preparerSignature') return json({ ok: true, signataires: preparerSignature(requete) });
+      if (requete.action === 'suiviSignature') return json({ ok: true, signataires: suiviSignature(requete) });
       return json({ ok: true, signataires: annulerSignature(requete) });
     }
 
@@ -3219,6 +3226,12 @@ function ecrireLigne(conf, cles, payload) {
 
   var valeurs = feuille.getDataRange().getValues();
   var entetes = valeurs[0].map(String);
+  // Colonnes ajoutées depuis la création de l'onglet : elles sont créées au premier besoin.
+  var voulues = Object.keys(conf.champs).map(function (k) { return conf.champs[k]; });
+  if (voulues.some(function (h) { return entetes.indexOf(h) < 0; })) {
+    entetes = completerEntetes_(feuille, entetes, voulues);
+    valeurs = feuille.getDataRange().getValues();
+  }
 
   var idxCles = conf.cles.map(function (c) {
     var i = entetes.indexOf(c);
@@ -3841,10 +3854,24 @@ function messageErreurClaude_(texte) {
 function feuilleRedaction_() { return assurerOnglet_('Redaction'); }
 
 /** Onglet créé à la première demande : aucune manipulation préalable de la feuille. */
+/** Ajoute, à la fin de la ligne d'en-têtes, les colonnes définies depuis la création de l'onglet. */
+function completerEntetes_(feuille, entetes, voulues) {
+  var manquantes = voulues.filter(function (h) { return entetes.indexOf(h) < 0; });
+  manquantes.forEach(function (h, i) {
+    feuille.getRange(1, entetes.length + i + 1).setValue(h);
+  });
+  return entetes.concat(manquantes);
+}
+
 function assurerOnglet_(nom) {
   var classeur = SpreadsheetApp.getActive();
   var feuille = classeur.getSheetByName(nom);
-  if (feuille) return feuille;
+  if (feuille) {
+    if (ONGLETS[nom] && feuille.getLastColumn() < ONGLETS[nom].length) {
+      completerEntetes_(feuille, feuille.getRange(1, 1, 1, feuille.getLastColumn()).getValues()[0].map(String), ONGLETS[nom]);
+    }
+    return feuille;
+  }
   feuille = classeur.insertSheet(nom);
   feuille.getRange(1, 1, 1, ONGLETS[nom].length).setValues([ONGLETS[nom]])
     .setFontWeight('bold').setFontColor('#ffffff').setBackground('#1e95cb');
@@ -4711,7 +4738,9 @@ function donneesSignataires_(projets) {
     parProjet[r.projet_id].push({
       id: String(r.id), signatureId: String(r.signature_id || ''), docId: String(r.doc_id || ''), docTitre: String(r.doc_titre || ''),
       nom: String(r.nom || ''), email: String(r.email || ''), qualite: String(r.qualite || ''), statut: String(r.statut || ''),
-      signeLe: String(r.signe_le || ''), lien: base + '?signer=' + r.jeton
+      signeLe: String(r.signe_le || ''), lien: base + '?signer=' + r.jeton,
+      envoyeLe: String(r.envoye_le || ''), relanceLe: String(r.relance_le || ''), nbRelances: Number(r.nb_relances) || 0,
+      refusLe: String(r.refus_le || ''), motifRefus: String(r.motif_refus || ''), piece: String(r.piece || '')
     });
   });
   return parProjet;
@@ -4734,9 +4763,11 @@ function preparerSignature(requete) {
       projet_id: projetId, id: 'sg' + nouveauJeton().slice(0, 8), signature_id: String(requete.signatureId || ''),
       doc_id: docId[0], doc_titre: String(requete.titre || '').slice(0, 200), nom: String(x.nom).slice(0, 120),
       email: String(x.email || '').slice(0, 120), qualite: String(x.qualite || '').slice(0, 120),
-      jeton: nouveauJeton(), statut: 'en_attente', signe_le: '', nom_saisi: '', empreinte: '', cree_le: maintenant
+      jeton: nouveauJeton(), statut: 'en_attente', signe_le: '', nom_saisi: '', empreinte: '', cree_le: maintenant,
+      envoye_le: '', relance_le: '', nb_relances: 0, refus_le: '', motif_refus: '',
+      piece: String(requete.piece || '').slice(0, 40), categorie: String(requete.categorie || '').slice(0, 40)
     };
-    feuille.appendRow(entetes.map(function (h) { return ligne[h]; }));
+    feuille.appendRow(entetes.map(function (h) { return ligne[h] === undefined ? '' : ligne[h]; }));
   });
   return donneesSignataires_([{ id: projetId }])[projetId];
 }
@@ -4747,8 +4778,35 @@ function annulerSignature(requete) {
   var v = feuille.getDataRange().getValues();
   var iP = v[0].indexOf('projet_id'), iId = v[0].indexOf('id'), iS = v[0].indexOf('statut');
   for (var l = v.length - 1; l >= 1; l--) {
-    if (String(v[l][iP]) === projetId && String(v[l][iId]) === String(requete.id) && String(v[l][iS]) === 'en_attente') feuille.deleteRow(l + 1);
+    if (String(v[l][iP]) === projetId && String(v[l][iId]) === String(requete.id) && String(v[l][iS]) !== 'signe') feuille.deleteRow(l + 1);
   }
+  return donneesSignataires_([{ id: projetId }])[projetId];
+}
+
+/**
+ * Enregistre qu'un courriel a été envoyé au signataire : premier envoi, puis relances.
+ * L'expert envoie lui-même le courriel ; l'application n'en conserve que la trace.
+ */
+function suiviSignature(requete) {
+  var projetId = String(requete.projetId || '');
+  var feuille = assurerOnglet_('Signataires');
+  var v = feuille.getDataRange().getValues();
+  var h = v[0].map(String);
+  var col = function (n) { return h.indexOf(n) + 1; };
+  var aujourdhui = new Date().toISOString().slice(0, 10);
+  var fait = false;
+  for (var l = 1; l < v.length; l++) {
+    if (String(v[l][h.indexOf('projet_id')]) !== projetId || String(v[l][h.indexOf('id')]) !== String(requete.id)) continue;
+    if (String(v[l][h.indexOf('statut')]) === 'signe') throw new Error('Ce signataire a déjà signé.');
+    if (!String(v[l][h.indexOf('envoye_le')] || '')) {
+      feuille.getRange(l + 1, col('envoye_le')).setValue(aujourdhui);
+    } else {
+      feuille.getRange(l + 1, col('relance_le')).setValue(aujourdhui);
+      feuille.getRange(l + 1, col('nb_relances')).setValue((Number(v[l][h.indexOf('nb_relances')]) || 0) + 1);
+    }
+    fait = true;
+  }
+  if (!fait) throw new Error('Signataire introuvable.');
   return donneesSignataires_([{ id: projetId }])[projetId];
 }
 
@@ -4771,6 +4829,8 @@ function pageSignature_(jeton) {
     corps = '<h1>Lien de signature invalide</h1><p>Ce lien n\'existe pas ou a été annulé. Contactez ElodiaTech.</p>';
   } else if (String(r.statut) === 'signe') {
     corps = '<h1>' + e(r.doc_titre) + '</h1><div class="ok">Document signé par ' + e(r.nom_saisi) + ' le ' + e(String(r.signe_le).replace('T', ' à ').slice(0, 19)) + ' (UTC).</div>';
+  } else if (String(r.statut) === 'refuse') {
+    corps = '<h1>' + e(r.doc_titre) + '</h1><p>Vous avez refusé de signer ce document. Contactez ElodiaTech si vous souhaitez le rouvrir.</p>';
   } else {
     var pdf = '';
     try { pdf = Utilities.base64Encode(DriveApp.getFileById(String(r.doc_id)).getAs('application/pdf').getBytes()); } catch (err) { pdf = ''; }
@@ -4778,16 +4838,28 @@ function pageSignature_(jeton) {
       + (pdf ? '<p><a class="b s" download="' + e(r.doc_titre) + '.pdf" href="data:application/pdf;base64,' + pdf + '">Lire le document (PDF)</a></p>' : '<p>Document momentanément indisponible.</p>')
       + '<label for="n">Votre nom et prénom</label><input id="n" type="text" autocomplete="name">'
       + '<label><input id="a" type="checkbox"> J\'ai lu le document et je l\'approuve.</label>'
-      + '<p><button class="b" id="go">Signer le document</button></p><p id="r"></p>'
+      + '<p><button class="b" id="go">Signer le document</button></p>'
+      + '<label for="m">Refuser de signer : indiquez le motif</label><input id="m" type="text">'
+      + '<p><button class="b s" id="no">Refuser de signer</button></p><p id="r"></p>'
       + '<p class="m">Signature électronique simple : votre nom, l\'heure de signature et l\'empreinte du document sont enregistrés. '
       + 'ElodiaTech — Ingénierie médicale.</p>'
       + '<script>document.getElementById("go").onclick=function(){var n=document.getElementById("n").value.trim(),a=document.getElementById("a").checked,r=document.getElementById("r");'
       + 'if(!n||!a){r.textContent="Indiquez votre nom et cochez la case.";return;}this.disabled=true;r.textContent="Enregistrement…";'
-      + 'google.script.run.withSuccessHandler(function(m){r.innerHTML="<div class=ok>"+m+"</div>";document.getElementById("go").remove();})'
-      + '.withFailureHandler(function(x){r.textContent=x.message;document.getElementById("go").disabled=false;}).signerDocument("' + e(jeton) + '",n);};</script>';
+      + 'google.script.run.withSuccessHandler(function(m){r.innerHTML="<div class=ok>"+m+"</div>";document.getElementById("go").remove();document.getElementById("no").remove();})'
+      + '.withFailureHandler(function(x){r.textContent=x.message;document.getElementById("go").disabled=false;}).signerDocument("' + e(jeton) + '",n);};'
+      + 'document.getElementById("no").onclick=function(){var m=document.getElementById("m").value.trim(),r=document.getElementById("r");'
+      + 'if(!m){r.textContent="Indiquez le motif du refus.";return;}this.disabled=true;r.textContent="Enregistrement…";'
+      + 'google.script.run.withSuccessHandler(function(t){r.innerHTML="<div class=ok>"+t+"</div>";document.getElementById("go").remove();document.getElementById("no").remove();})'
+      + '.withFailureHandler(function(x){r.textContent=x.message;document.getElementById("no").disabled=false;}).refuserDocument("' + e(jeton) + '",m);};</script>';
   }
   return HtmlService.createHtmlOutput('<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
     + css + '</head><body><div class="c">' + corps + '</div></body></html>').setTitle('Signature — ElodiaTech');
+}
+
+/** Empreinte SHA-256 d'un octet-flux, en hexadécimal. */
+function empreinteHex_(octets) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, octets)
+    .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
 }
 
 /** Appelée par la page de signature. */
@@ -4805,12 +4877,16 @@ function signerDocument(jeton, nomSaisi) {
     for (var l = 1; l < v.length; l++) {
       if (String(v[l][col('jeton')]) !== jeton) continue;
       if (String(v[l][col('statut')]) === 'signe') return 'Ce document était déjà signé.';
+      if (String(v[l][col('statut')]) === 'refuse') return 'Vous avez refusé ce document. Contactez ElodiaTech pour le rouvrir.';
       var empreinte = '';
-      try {
-        var octets = DriveApp.getFileById(String(v[l][col('doc_id')])).getAs('application/pdf').getBytes();
-        empreinte = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, octets)
-          .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
-      } catch (e) { empreinte = ''; }
+      try { empreinte = empreinteHex_(DriveApp.getFileById(String(v[l][col('doc_id')])).getAs('application/pdf').getBytes()); } catch (e) { empreinte = ''; }
+      // Le document ne doit pas changer entre la première et la dernière signature.
+      for (var k = 1; k < v.length; k++) {
+        if (k !== l && String(v[k][col('projet_id')]) === String(v[l][col('projet_id')]) && String(v[k][col('doc_id')]) === String(v[l][col('doc_id')])
+            && String(v[k][col('statut')]) === 'signe' && v[k][col('empreinte')] && empreinte && String(v[k][col('empreinte')]) !== empreinte) {
+          throw new Error('Le document a été modifié depuis la première signature. ElodiaTech doit relancer le circuit de signature.');
+        }
+      }
       var quand = new Date().toISOString();
       feuille.getRange(l + 1, col('statut') + 1).setValue('signe');
       feuille.getRange(l + 1, col('signe_le') + 1).setValue(quand);
@@ -4825,12 +4901,60 @@ function signerDocument(jeton, nomSaisi) {
   }
 }
 
-/** Tous les signataires d'un document ont signé : certificat et mise à jour de l'acte. */
+/** Le signataire refuse : le motif est consigné et l'acte passe à « refusé » dans le suivi. */
+function refuserDocument(jeton, motif) {
+  var verrou = LockService.getScriptLock();
+  verrou.waitLock(20000);
+  try {
+    jeton = String(jeton || '');
+    motif = String(motif || '').trim().slice(0, 300);
+    if (!motif) throw new Error('Indiquez le motif du refus.');
+    var feuille = assurerOnglet_('Signataires');
+    var v = feuille.getDataRange().getValues();
+    var h = v[0].map(String);
+    var col = function (n) { return h.indexOf(n); };
+    for (var l = 1; l < v.length; l++) {
+      if (String(v[l][col('jeton')]) !== jeton) continue;
+      if (String(v[l][col('statut')]) === 'signe') return 'Ce document est déjà signé : le refus n\'est plus possible.';
+      feuille.getRange(l + 1, col('statut') + 1).setValue('refuse');
+      feuille.getRange(l + 1, col('refus_le') + 1).setValue(new Date().toISOString().slice(0, 10));
+      feuille.getRange(l + 1, col('motif_refus') + 1).setValue(motif);
+      var sigId = String(v[l][col('signature_id')] || '');
+      if (sigId) {
+        try { ecrireLigne(ECRITURE.signatures, [String(v[l][col('projet_id')]), sigId], { statut: 'refuse', date: new Date().toISOString().slice(0, 10) }); }
+        catch (e) { /* l'acte a pu être supprimé entre-temps */ }
+      }
+      return 'Votre refus est enregistré. ElodiaTech en a été informé.';
+    }
+    throw new Error('Lien de signature invalide.');
+  } finally {
+    verrou.releaseLock();
+  }
+}
+
+/**
+ * Tous les signataires d'un document ont signé : certificat, PDF signé archivé
+ * dans le dossier du client et, si l'acte correspond à une pièce du dépôt,
+ * rattachement du PDF signé à cette pièce.
+ */
 function finaliserSiComplet_(projetId, docId) {
   var lignes = lireOnglet('Signataires').filter(function (r) { return String(r.projet_id) === projetId && String(r.doc_id) === docId; });
   if (!lignes.length || lignes.some(function (r) { return String(r.statut) !== 'signe'; })) return null;
   var police = 'font-family:Arial,sans-serif;';
   var titre = String(lignes[0].doc_titre || 'Document');
+  var parent = DriveApp.getFileById(docId).getParents();
+  var dossier = parent.hasNext() ? parent.next() : sousDossierCategorie(dossierDuProjet(projetId), 'Juridique');
+  var aujourdhui = new Date().toISOString().slice(0, 10);
+
+  // PDF signé : l'exemplaire à déposer ou à envoyer.
+  var pdf = null, empreintePdf = '';
+  try {
+    var octets = DriveApp.getFileById(docId).getAs('application/pdf').getBytes();
+    var fichier = dossier.createFile(Utilities.newBlob(octets, 'application/pdf', titre + ' — signé.pdf'));
+    pdf = { id: fichier.getId(), url: fichier.getUrl(), taille: Math.max(1, Math.round(octets.length / 1024)) + ' Ko' };
+    empreintePdf = empreinteHex_(octets);
+  } catch (e) { pdf = null; }
+
   var html = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>'
     + '<p style="' + police + 'font-size:18pt;font-weight:bold;color:' + COULEURS_PDS.titre + ';">CERTIFICAT DE SIGNATURE</p>'
     + '<p style="' + police + 'font-size:10.5pt;">Document : <strong>' + echapperHtml_(titre) + '</strong> (Google Docs ' + echapperHtml_(docId) + ')</p>'
@@ -4843,15 +4967,32 @@ function finaliserSiComplet_(projetId, docId) {
         return '<td style="' + police + 'font-size:8.5pt;padding:4pt;border:1pt solid ' + COULEURS_PDS.bordure + ';">' + echapperHtml_(String(t || '')) + '</td>';
       }).join('') + '</tr>';
     }).join('') + '</table>'
+    + (empreintePdf ? '<p style="' + police + 'font-size:8.5pt;">PDF signé archivé : « ' + echapperHtml_(titre) + ' — signé.pdf » — empreinte SHA-256 : ' + empreintePdf + '</p>' : '')
     + '<p style="' + police + 'font-size:8.5pt;color:#5b6b7b;">Signature électronique simple au sens du règlement (UE) n° 910/2014 (eIDAS) : '
     + 'chaque signataire a reçu un lien personnel, consulté le document en PDF, saisi son nom et approuvé le document. '
     + 'L\'empreinte permet de vérifier que le document n\'a pas été modifié depuis la signature. Certificat établi par ElodiaTech.</p></body></html>';
-  var parent = DriveApp.getFileById(docId).getParents();
-  var dossier = parent.hasNext() ? parent.next() : sousDossierCategorie(dossierDuProjet(projetId), 'Juridique');
   var cert = creerGoogleDoc_('Certificat de signature — ' + titre, html, dossier.getId());
+
+  // Pièce du dépôt : le PDF signé prend la place du document source (non signé) dans la pièce.
+  // Les autres documents de la même pièce (une lettre par professionnel, par exemple) restent en place.
+  var piece = String(lignes[0].piece || '');
+  if (pdf && piece) {
+    try {
+      lireOnglet('Documents').forEach(function (d) {
+        if (String(d.projet_id) === projetId && String(d.piece) === piece && String(d.url || '').indexOf(docId) >= 0) {
+          ecrireLigne(ECRITURE.documents, [projetId, String(d.id)], { piece: '' });
+        }
+      });
+      ecrireLigne(ECRITURE.documents, [projetId, 'doc' + nouveauJeton().slice(0, 8)], {
+        nom: titre + ' — signé.pdf', cat: String(lignes[0].categorie || 'Juridique'), type: 'pdf', taille: pdf.taille,
+        date: aujourdhui, auteur: 'ElodiaTech', url: pdf.url, piece: piece
+      });
+    } catch (e) { /* le rattachement se fait alors à la main dans le dépôt */ }
+  }
+
   var sigId = String(lignes[0].signature_id || '');
   if (sigId) {
-    try { ecrireLigne(ECRITURE.signatures, [projetId, sigId], { statut: 'signe', date: new Date().toISOString().slice(0, 10), url: cert.url }); }
+    try { ecrireLigne(ECRITURE.signatures, [projetId, sigId], { statut: 'signe', date: aujourdhui, url: pdf ? pdf.url : cert.url, certificat: cert.url }); }
     catch (e) { /* l'acte a pu être supprimé entre-temps */ }
   }
   return cert;

@@ -1462,9 +1462,11 @@ const App = {
       ].filter((c, i, t) => c.nom && t.findIndex((y) => y.nom.toLowerCase() === c.nom.toLowerCase()) === i);
       Modal.formulaire({
         titre: 'Faire signer un document',
-        soustitre: 'Signature interne : un lien personnel par signataire. Envoyez-le ensuite par courriel depuis l\'onglet Signatures.',
+        soustitre: 'Signature interne : un lien personnel par signataire. Vous les envoyez ensuite depuis l\'onglet Signatures, qui garde la trace des envois et des relances.',
         champs: [
           { id: 'doc', label: 'Document', type: 'select', requis: true, options: docs.map((d) => ({ v: d.id, l: d.nom })) },
+          { id: 'piece', label: 'Pièce du dépôt que ce document complète (le PDF signé la remplacera)', type: 'select', valeur: '',
+            options: [{ v: '', l: 'Aucune' }, ...Store.pieces().map((pi) => ({ v: pi.id, l: pi.nom }))] },
           ...candidats.map((c, i) => ({ id: `s${i}`, label: `${c.nom}${c.qualite ? ` — ${c.qualite}` : ''}${c.email ? '' : ' (sans courriel)'}`, type: 'checkbox' })),
         ],
         libelle: 'Créer les liens de signature',
@@ -1473,7 +1475,7 @@ const App = {
           const signataires = candidats.filter((c, i) => v[`s${i}`] === true || v[`s${i}`] === 'on');
           if (!signataires.length) { toast('Cochez au moins un signataire.', 'warn'); return; }
           try {
-            await Store.preparerSignature({ titre: d.nom, docUrl: d.url, signataires });
+            await Store.preparerSignature({ titre: d.nom, docUrl: d.url, signataires, piece: v.piece || (/^[A-Z]\d+$/.test(d.piece || '') ? d.piece : ''), categorie: d.cat || '' });
             toast(`${signataires.length} lien(s) de signature créé(s). Envoyez-les depuis l\'onglet Signatures.`, 'ok');
           } catch (err) { toast(`Impossible : ${err.message}`, 'danger'); }
         },
@@ -2336,9 +2338,42 @@ const App = {
       toast('Lien du parapheur enregistré.', 'ok');
     },
 
+    /* Courriel au signataire : on ouvre le brouillon Gmail d'abord (le navigateur exige un clic direct), puis on garde la trace. */
+    async 'sig-courriel'(el) {
+      const x = Store.signataires().find((y) => y.id === el.dataset.id);
+      if (!x) return;
+      window.open(courrielSignature(x, !!x.envoyeLe), '_blank', 'noopener');
+      try { await Store.suiviSignataire(x.id); toast(x.envoyeLe ? 'Relance notée.' : 'Envoi noté : pensez à cliquer sur Envoyer dans Gmail.', 'ok'); }
+      catch (err) { toast(`Courriel ouvert, mais le suivi n'a pas pu être enregistré : ${err.message}`, 'warn'); }
+    },
+
+    'sig-parapheur-courriel'(el) {
+      const sig = Store.liste('signatures').find((s) => s.id === el.dataset.id);
+      if (!sig) return;
+      window.open(courrielParapheur(sig, !!sig.envoye), '_blank', 'noopener');
+      Store.suiviParapheur(sig.id);
+      toast(sig.envoye ? 'Relance notée.' : 'Envoi noté : pensez à cliquer sur Envoyer dans Gmail.', 'ok');
+    },
+
     'marquer-signe'(el) {
-      Store.majSignature(el.dataset.id, { statut: 'signe', date: Dates.today() });
-      toast('Acte marqué comme signé et archivé.', 'ok');
+      const sig = Store.liste('signatures').find((s) => s.id === el.dataset.id);
+      if (!sig) return;
+      Modal.formulaire({
+        titre: `Acte signé : ${sig.titre}`,
+        soustitre: "Collez le lien de l'exemplaire signé (PDF dans le dossier du client) : il est rangé dans Documents et complète la pièce du dépôt choisie.",
+        champs: [
+          { id: 'url', label: "Lien de l'exemplaire signé (facultatif)", type: 'url', valeur: '' },
+          { id: 'piece', label: 'Pièce du dépôt concernée', type: 'select', valeur: sig.piece || '',
+            options: [{ v: '', l: 'Aucune' }, ...Store.pieces().map((pi) => ({ v: pi.id, l: pi.nom }))] },
+        ],
+        libelle: 'Marquer comme signé',
+        onSubmit: (v) => {
+          const url = String(v.url || '').trim();
+          if (url && !urlSure(url)) { toast('Lien non reconnu (https:// attendu).', 'warn'); return; }
+          Store.validerSignature(sig.id, { url, piece: v.piece || '' });
+          toast(url && v.piece ? 'Acte signé, exemplaire rattaché à la pièce du dépôt.' : 'Acte marqué comme signé et archivé.', 'ok');
+        },
+      });
     },
 
     'apercu-signature'(el) {

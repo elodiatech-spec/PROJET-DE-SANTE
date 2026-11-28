@@ -753,6 +753,12 @@ const STATUTS_ENVOI = {
 /** Jours sans réponse après lesquels un envoi est signalé à relancer (sauf date de relance fixée). */
 const DELAI_RELANCE_JOURS = 15;
 
+/** Jours sans signature après lesquels un signataire est signalé à relancer. */
+const DELAI_RELANCE_SIGNATURE_JOURS = 7;
+
+/** Pièce du dépôt à laquelle se rattache l'exemplaire signé de certains actes. */
+const PIECE_DEPOT_ACTE = { statuts_sisa: 'D02', statuts_assoc: 'D02' };
+
 /**
  * Document final : les chapitres validés réunis en un seul Google Docs
  * (page de garde, sommaire, pied de page). Validé, il devient le projet de
