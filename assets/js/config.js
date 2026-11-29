@@ -177,7 +177,29 @@ const STATUTS_FACTURATION = {
   emise:     { label: 'Émise',      couleur: 'warn',   icone: 'fa-solid fa-file-invoice' },
   payee:     { label: 'Payée',      couleur: 'ok',     icone: 'fa-solid fa-circle-check' },
   annulee:   { label: 'Annulée',    couleur: 'neutre', icone: 'fa-solid fa-ban' },
+  expire:    { label: 'Expiré',     couleur: 'neutre', icone: 'fa-solid fa-hourglass-end' },
+  // Demande de règlement de l'acompte (ce n'est pas une facture).
+  emis:      { label: 'En attente de règlement', couleur: 'warn', icone: 'fa-solid fa-hourglass-half' },
+  regle:     { label: 'Réglée',     couleur: 'ok',     icone: 'fa-solid fa-circle-check' },
+  annule:    { label: 'Annulée',    couleur: 'neutre', icone: 'fa-solid fa-ban' },
 };
+
+/** Validité d'un devis : passé ce délai, l'offre est caduque (art. 1117 du Code civil). Doit concorder avec le script. */
+const VALIDITE_DEVIS_JOURS = 30;
+/** Relances d'un devis envoyé et non signé, en jours après son émission. */
+const RELANCES_DEVIS_JOURS = [7, 21];
+/** Le solde est exigible à la validation ARS ou, au plus tard, ce nombre de mois après la remise du projet de santé ou le dépôt du dossier. */
+const DELAI_SOLDE_MOIS = 3;
+
+/** Étapes du parcours contractuel, de l'envoi du devis à la clôture. */
+const PHASES_MISSION = [
+  { id: 'devis',    label: 'Devis envoyé' },
+  { id: 'contrat',  label: 'Dossier contractuel signé' },
+  { id: 'acompte',  label: 'Acompte encaissé' },
+  { id: 'active',   label: 'Projet activé' },
+  { id: 'solde',    label: 'Solde encaissé' },
+  { id: 'terminee', label: 'Mission terminée' },
+];
 
 /** Niveaux de relance d'une facture échue. */
 const NIVEAUX_RELANCE = {
@@ -229,21 +251,11 @@ const FORMULES = {
    -------------------------------------------------------------------------- */
 const PRESTATIONS = [
   /* --- LOT 0 : Cadrage & démarrage (toutes formules) --- */
-  { id: 'P01', lot: 'L0', titre: 'Questionnaire de faisabilité', acteur: 'client', jours: 3,
-    desc: "Recueil des informations sur l'équipe, le territoire et la maturité du projet.",
-    livrable: 'Questionnaire complété' },
-  { id: 'P02', lot: 'L0', titre: 'Rendez-vous découverte (visio)', acteur: 'mixte', jours: 2,
-    desc: "Échange de cadrage avec l'expert : ambitions, contraintes, calendrier cible.",
-    livrable: 'Compte rendu de cadrage' },
-  { id: 'P03', lot: 'L0', titre: 'Validation du périmètre & de l\'offre', acteur: 'mixte', jours: 2,
-    desc: "Choix de la formule d'accompagnement et validation du périmètre d'intervention.",
-    livrable: 'Proposition commerciale signée' },
-  { id: 'P04', lot: 'L0', titre: 'Signature du mandat d\'accompagnement', acteur: 'client', jours: 3,
-    desc: "Signature électronique du devis et du mandat d'accompagnement ElodiaTech.",
-    livrable: 'Mandat signé (eIDAS)' },
-  { id: 'P05', lot: 'L0', titre: 'Ouverture de l\'espace client & du Drive', acteur: 'expert', jours: 1,
-    desc: "Création de l'espace de suivi, de l’espace Documents et des accès de l'équipe.",
-    livrable: 'Accès plateforme & Drive' },
+  // Qualification, rendez-vous découverte et choix de l'offre ont lieu avant l'activation du projet :
+  // ils ne figurent pas dans la feuille de route (P01 à P03 et P05 retirés).
+  { id: 'P04', lot: 'L0', titre: 'Signature du dossier contractuel', acteur: 'client', jours: 3,
+    desc: "Signature électronique unique du dossier contractuel : conditions particulières, devis, mandat d'accompagnement, accord de confidentialité et mandat administratif.",
+    livrable: 'Dossier contractuel signé (eIDAS)' },
 
   /* --- LOT A : Projet de santé (toutes formules) --- */
   { id: 'P06', lot: 'LA', titre: 'Diagnostic territorial', acteur: 'expert', jours: 10,

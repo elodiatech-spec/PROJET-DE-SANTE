@@ -4,7 +4,8 @@
  *   node tests/facturation.mjs
  *
  * Devis préparé d'après le devis type (échéancier 60 % / 40 %), acceptation,
- * factures d'acompte et de solde, paiement, relances, numérotation continue,
+ * demande de règlement puis facture d'acompte acquittée, solde (validation ARS
+ * ou date butoir), paiement, relances, numérotation continue,
  * facture jamais supprimée, accès réservé à l'expert.
  */
 import { readFileSync } from 'node:fs';
@@ -144,7 +145,7 @@ verifier('devis créé en brouillon, au prix de la formule F2', devis?.type === 
 verifier('TVA 8,5 % et TTC calculés', devis.montantTva === 756.5 && devis.montantTtc === 9656.5, JSON.stringify(devis));
 verifier('devis rangé dans « 04 — Finances »', copies[0]?.d === '04 — Finances' && copies[0].nom.startsWith('Devis ' + devis.numero), JSON.stringify(copies));
 verifier('devis prérempli : numéro, date, validité, client', textesDoc.COPIE.includes(devis.numero) && !textesDoc.COPIE.includes('[jj/mm/aaaa]') && textesDoc.COPIE.includes('Validité : 30 jours') && textesDoc.COPIE.includes(NOM), textesDoc.COPIE);
-verifier('échéancier 60 % / 40 % inscrit dans le règlement', /60 % à la commande.*40 % à la validation du projet de santé par l'ARS/.test(textesDoc.COPIE) && !textesDoc.COPIE.includes('à préciser'), textesDoc.COPIE);
+verifier('échéancier 60 % / 40 % et date butoir inscrits dans le règlement', /60 % à la signature du dossier contractuel.*40 % à la validation du projet de santé par l'ARS ou, au plus tard, 3 mois/.test(textesDoc.COPIE) && !textesDoc.COPIE.includes('à préciser'), textesDoc.COPIE);
 verifier('montants du modèle conservés au prix standard', textesDoc.COPIE.includes('8' + NB + '900,00'), '');
 verifier('second devis refusé tant que le premier est en cours', !!expert({ action: 'creerDevis', projetId: PID }).erreur, '');
 
@@ -156,47 +157,60 @@ verifier('devis envoyé', env.facturation[0].statut === 'envoye', '');
 const acc = expert({ action: 'enregistrerFacturation', projetId: PID, doc: { id: devis.id, statut: 'accepte' } });
 verifier('devis accepté : date d\'acceptation posée', acc.facturation[0].statut === 'accepte' && /^\d{4}-\d{2}-\d{2}$/.test(acc.facturation[0].accepteLe), JSON.stringify(acc.facturation[0]));
 
-/* --- Acompte de 60 % --- */
-verifier('client : ne peut pas facturer', !!appel({ jeton: JETON_CLIENT, action: 'creerFacture', projetId: PID, devisId: devis.id, tranche: 'commande' }).erreur, '');
+/* --- Acompte de 60 % : demande de règlement, puis facture acquittée à l'encaissement --- */
+verifier('client : ne peut pas demander l\'acompte', !!appel({ jeton: JETON_CLIENT, action: 'creerAppelAcompte', projetId: PID, devisId: devis.id }).erreur, '');
+verifier('pas de facture d\'acompte directe : demande de règlement d\'abord', /demande de règlement/.test(expert({ action: 'creerFacture', projetId: PID, devisId: devis.id, tranche: 'commande' }).erreur || ''), '');
 verifier('tranche inconnue refusée', !!expert({ action: 'creerFacture', projetId: PID, devisId: devis.id, tranche: 'zz' }).erreur, '');
-const f1 = expert({ action: 'creerFacture', projetId: PID, devisId: devis.id, tranche: 'commande' });
-const acompte = f1.facturation.find((x) => x.type === 'facture');
-verifier('acompte : 60 % de 8 900 € HT = 5 340 € HT', acompte?.montantHt === 5340 && acompte.tranche === 'commande' && acompte.statut === 'emise', JSON.stringify(acompte));
-verifier('acompte : TVA 453,90 € et TTC 5 793,90 €', acompte.montantTva === 453.9 && acompte.montantTtc === 5793.9, JSON.stringify(acompte));
-verifier('numérotation des factures indépendante de celle des devis', /^F\d{2}-00001$/.test(acompte.numero), acompte.numero);
+const ap = expert({ action: 'creerAppelAcompte', projetId: PID, devisId: devis.id });
+const appelAcompte = ap.facturation?.find((x) => x.type === 'appel');
+verifier('demande de règlement : 60 % de 8 900 € HT = 5 340 € HT, numérotée à part', appelAcompte?.montantHt === 5340 && appelAcompte.statut === 'emis' && /^R\d{2}-00001$/.test(appelAcompte.numero), JSON.stringify(ap));
+verifier('acompte : TVA 453,90 € et TTC 5 793,90 €', appelAcompte.montantTva === 453.9 && appelAcompte.montantTtc === 5793.9, '');
+const docAppel = uploads.find((u) => u.includes(appelAcompte.numero));
+verifier('demande de règlement : n\'est pas une facture, coordonnées bancaires à compléter', !!docAppel && docAppel.includes('DEMANDE DE RÈGLEMENT') && docAppel.includes('n\'est pas une facture')
+  && docAppel.includes('[à compléter dans la fiche Société émettrice]') && docAppel.includes('5 340,00 €'), (docAppel || '').slice(0, 300));
+verifier('aucune facture émise avant l\'encaissement', !ap.facturation.some((x) => x.type === 'facture'), '');
+verifier('seconde demande d\'acompte refusée', /existe déjà/.test(expert({ action: 'creerAppelAcompte', projetId: PID, devisId: devis.id }).erreur || ''), '');
+verifier('encaissement à une date future refusé', !!expert({ action: 'enregistrerFacturation', projetId: PID, doc: { id: appelAcompte.id, statut: 'regle', payeLe: '2099-01-01' } }).erreur, '');
+const enc = expert({ action: 'enregistrerFacturation', projetId: PID, doc: { id: appelAcompte.id, statut: 'regle', payeLe: '2026-11-02', modePaiement: 'Virement' } });
+const acompte = enc.facturation.find((x) => x.type === 'facture');
+verifier('encaissement : facture d\'acompte émise, acquittée', acompte?.tranche === 'commande' && acompte.statut === 'payee' && acompte.payeLe === '2026-11-02' && acompte.montantHt === 5340, JSON.stringify(enc.facturation));
+verifier('demande de règlement soldée', enc.facturation.find((x) => x.id === appelAcompte.id).statut === 'regle', '');
+verifier('numérotation des factures indépendante', /^F\d{2}-00001$/.test(acompte.numero), acompte.numero);
 const docAcompte = uploads.find((u) => u.includes('FACTURE') && u.includes(acompte.numero));
-verifier('facture : émetteur, client, montants, pénalités, escompte', !!docAcompte && docAcompte.includes('SIRET 921 549 531 00017') && docAcompte.includes(NOM) && docAcompte.includes('5\u00a0340,00\u00a0€')
-  && docAcompte.includes('40 €') && docAcompte.includes('pas d\'escompte'), (docAcompte || '').slice(0, 200));
-verifier('coordonnées bancaires absentes : signalées à compléter', docAcompte.includes('[à compléter dans la fiche Société émettrice]'), '');
-verifier('acompte déjà facturé : refus du doublon', /déjà facturée/.test(expert({ action: 'creerFacture', projetId: PID, devisId: devis.id, tranche: 'commande' }).erreur || ''), '');
+verifier('facture d\'acompte : émetteur, client, montants, mention acquittée', !!docAcompte && docAcompte.includes('SIRET 921 549 531 00017') && docAcompte.includes(NOM) && docAcompte.includes('5 340,00 €')
+  && docAcompte.includes('acquittée') && docAcompte.includes('02/11/2026') && docAcompte.includes('pas d\'escompte'), (docAcompte || '').slice(0, 200));
+verifier('demande soldée : ne se rouvre pas', !!expert({ action: 'enregistrerFacturation', projetId: PID, doc: { id: appelAcompte.id, statut: 'emis' } }).erreur, '');
+verifier('acompte encaissé : nouvelle demande refusée', !!expert({ action: 'creerAppelAcompte', projetId: PID, devisId: devis.id }).erreur, '');
 
-/* --- Solde de 40 % : après validation par l'ARS --- */
-verifier('solde refusé tant que l\'ARS n\'a pas validé', /ARS/.test(expert({ action: 'creerFacture', projetId: PID, devisId: devis.id, tranche: 'validation_ars' }).erreur || ''), '');
-const val = expert({ action: 'enregistrerFacturation', projetId: PID, doc: { id: devis.id, arsValideLe: '2027-03-15' } });
-verifier('date de validation ARS enregistrée', val.facturation[0].arsValideLe === '2027-03-15', '');
+/* --- Solde de 40 % : validation ARS ou date butoir --- */
+verifier('solde refusé sans date de validation ni de remise', /ARS/.test(expert({ action: 'creerFacture', projetId: PID, devisId: devis.id, tranche: 'validation_ars' }).erreur || ''), '');
+expert({ action: 'enregistrerFacturation', projetId: PID, doc: { id: devis.id, remisLe: '2026-11-20' } });
+verifier('remise récente : solde exigible à la date butoir, pas avant', /exigible le 20\/02\/2027/.test(expert({ action: 'creerFacture', projetId: PID, devisId: devis.id, tranche: 'validation_ars' }).erreur || ''), '');
+const val = expert({ action: 'enregistrerFacturation', projetId: PID, doc: { id: devis.id, arsValideLe: '2026-11-15' } });
+verifier('date de validation ARS enregistrée', val.facturation.find((x) => x.id === devis.id).arsValideLe === '2026-11-15', '');
 const f2 = expert({ action: 'creerFacture', projetId: PID, devisId: devis.id, tranche: 'validation_ars' });
 const solde = f2.facturation.filter((x) => x.type === 'facture').find((x) => x.tranche === 'validation_ars');
-verifier('solde : 40 % = 3 560 € HT (total moins acompte, sans écart d\'arrondi)', solde?.montantHt === 3560 && solde.montantHt + acompte.montantHt === devis.montantHt, JSON.stringify(solde));
+verifier('solde : 40 % = 3 560 € HT (total moins acompte, sans écart d\'arrondi)', solde?.montantHt === 3560 && solde.montantHt + acompte.montantHt === devis.montantHt && solde.statut === 'emise', JSON.stringify(f2));
 const docSolde = uploads.find((u) => u.includes(solde.numero));
-verifier('facture de solde : rappelle le devis, l\'acompte et la validation ARS', docSolde.includes('15/03/2027') && docSolde.includes(devis.numero) && docSolde.includes('5\u00a0340,00\u00a0€ HT'), '');
+verifier('facture de solde : rappelle le devis, l\'acompte et la validation ARS', docSolde.includes('15/11/2026') && docSolde.includes(devis.numero) && docSolde.includes('5 340,00 € HT'), '');
 verifier('numéros consécutifs', Number(solde.numero.slice(-5)) === Number(acompte.numero.slice(-5)) + 1, `${acompte.numero} ${solde.numero}`);
 verifier('devis accepté et facturé : état figé', !!expert({ action: 'enregistrerFacturation', projetId: PID, doc: { id: devis.id, statut: 'refuse' } }).erreur, '');
 
 /* --- Paiement et relances --- */
-const rel = expert({ action: 'enregistrerFacturation', projetId: PID, doc: { id: acompte.id, relances: [{ date: '2026-12-10', niveau: 1 }, { date: '2026-12-28', niveau: 2 }] } });
-const apresRel = rel.facturation.find((x) => x.id === acompte.id);
+const rel = expert({ action: 'enregistrerFacturation', projetId: PID, doc: { id: solde.id, relances: [{ date: '2026-12-10', niveau: 1 }, { date: '2026-12-28', niveau: 2 }] } });
+const apresRel = rel.facturation.find((x) => x.id === solde.id);
 verifier('relances consignées avec leur niveau', apresRel.relances.length === 2 && apresRel.relances[1].niveau === 2, JSON.stringify(apresRel.relances));
-verifier('date de relance invalide refusée', !!expert({ action: 'enregistrerFacturation', projetId: PID, doc: { id: acompte.id, relances: [{ date: 'hier', niveau: 1 }] } }).erreur, '');
-const pay = expert({ action: 'enregistrerFacturation', projetId: PID, doc: { id: acompte.id, statut: 'payee', payeLe: '2026-12-30', modePaiement: 'Virement' } });
-const payee = pay.facturation.find((x) => x.id === acompte.id);
-verifier('facture payée : date et mode consignés', payee.statut === 'payee' && payee.payeLe === '2026-12-30' && payee.modePaiement === 'Virement', JSON.stringify(payee));
-verifier('les montants d\'une facture ne changent pas', payee.montantHt === 5340, '');
+verifier('date de relance invalide refusée', !!expert({ action: 'enregistrerFacturation', projetId: PID, doc: { id: solde.id, relances: [{ date: 'hier', niveau: 1 }] } }).erreur, '');
 verifier('une facture ne se supprime pas', /s.annule/.test(expert({ action: 'supprimerFacturation', projetId: PID, id: acompte.id }).erreur || ''), '');
 const ann = expert({ action: 'enregistrerFacturation', projetId: PID, doc: { id: solde.id, statut: 'annulee' } });
 verifier('facture annulée, conservée dans la numérotation', ann.facturation.find((x) => x.id === solde.id).statut === 'annulee', '');
 verifier('facture annulée : ne se rouvre pas', !!expert({ action: 'enregistrerFacturation', projetId: PID, doc: { id: solde.id, statut: 'emise' } }).erreur, '');
 const f3 = expert({ action: 'creerFacture', projetId: PID, devisId: devis.id, tranche: 'validation_ars' });
-verifier('tranche annulée : refacturable avec un nouveau numéro', Number(f3.facturation.filter((x) => x.type === 'facture').pop().numero.slice(-5)) === Number(solde.numero.slice(-5)) + 1, '');
+const solde2 = f3.facturation.filter((x) => x.type === 'facture').pop();
+verifier('tranche annulée : refacturable avec un nouveau numéro', Number(solde2.numero.slice(-5)) === Number(solde.numero.slice(-5)) + 1, '');
+const pay = expert({ action: 'enregistrerFacturation', projetId: PID, doc: { id: solde2.id, statut: 'payee', payeLe: '2026-11-25', modePaiement: 'Virement' } });
+const payee = pay.facturation.find((x) => x.id === solde2.id);
+verifier('facture payée : date et mode consignés, montant inchangé', payee.statut === 'payee' && payee.payeLe === '2026-11-25' && payee.modePaiement === 'Virement' && payee.montantHt === 3560, JSON.stringify(payee));
 
 /* --- Montant personnalisé : les trois montants du modèle sont remplacés --- */
 const PID2 = P[2][col('id')];
@@ -213,7 +227,7 @@ verifier('devis en brouillon : se supprime', sup.facturation?.length === 0, JSON
 
 /* --- Lecture, suppression --- */
 const vue = expert({ action: 'getAll' });
-verifier('expert : lit la facturation', vue.facturation?.[PID]?.length >= 4, JSON.stringify(Object.keys(vue.facturation || {})));
+verifier('expert : lit la facturation', vue.facturation?.[PID]?.length >= 5, JSON.stringify(Object.keys(vue.facturation || {})));
 verifier('client : ne reçoit pas la facturation', appel({ jeton: JETON_CLIENT, action: 'getAll' }).facturation === undefined, '');
 verifier('client : ne peut pas modifier la facturation', !!appel({ jeton: JETON_CLIENT, action: 'enregistrerFacturation', projetId: PID, doc: { id: devis.id, statut: 'envoye' } }).erreur, '');
 
