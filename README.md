@@ -541,3 +541,14 @@ Onglet de « Documents & signatures », réservé à l'expert. Règlement commun
 - **Colonnes ajoutées à la volée** dans les onglets existants (`completerEntetes_`), sans manipulation dans la feuille.
 - **Notifications (expert)** : refus, signatures à relancer, liens à envoyer.
 - Tests : `tests/signature.mjs` (serveur), `tests/signature-logique.mjs` (application).
+
+## Parcours contractuel (29 novembre 2026)
+
+- **Devis** valable 30 jours (`VALIDITE_DEVIS_JOURS`) ; rappels proposés à 7 et 21 jours (`RELANCES_DEVIS_JOURS`), avec courriel prêt dans Gmail. Passé le délai, l'offre est caduque (art. 1117 du Code civil) : acceptation refusée, l'ancien devis est classé « expiré » et un nouveau peut être émis.
+- **Dossier contractuel unique** (bouton « Dossier contractuel à signer ») : conditions particulières générées, puis devis, mandat d'accompagnement (conditions générales), accord de confidentialité et mandat administratif, recopiés dans un seul Google Docs rangé dans « Juridique ». Les liens de signature du client et d'ElodiaTech sont créés aussitôt ; la signature complète accepte le devis (`contratSigne_`).
+- **Acompte** : demande de règlement (série R26-…, « ce n'est pas une facture »), puis facture d'acompte acquittée émise automatiquement à l'encaissement.
+- **Solde** exigible à la validation ARS ou, au plus tard, `DELAI_SOLDE_MOIS` (3) mois après la remise du projet de santé (F1) ou le dépôt du dossier (F2, F3). Clause SEPA prévue dans les conditions particulières, active seulement après signature d'un mandat SEPA distinct.
+- **Clôture** : procès-verbal de fin de mission (réserves sous 10 jours ouvrés) et accès client fermé (`statut_mission = terminee`, jeton effacé) ; réouverture possible.
+- **Feuille de route** : le cadrage se réduit à la signature du dossier contractuel (P01 à P03 et P05 retirés en attendant la refonte).
+- Livrets d'accueil et courriels de bienvenue : générateurs dans `outils/livret/`.
+- Tests : `tests/parcours-contractuel.mjs` (serveur), `tests/parcours-logique.mjs` (application), `tests/facturation.mjs` mis à jour.

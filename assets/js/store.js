@@ -2274,9 +2274,62 @@ const Store = {
     return this.state.facturation?.[projetId || this.state.projetActifId] || [];
   },
 
-  /** Devis en cours ou accepté du client (le plus récent non refusé). */
+  /** Devis en cours ou accepté du client (le plus récent ni refusé ni expiré). */
   devisActif(projetId) {
-    return this.facturation(projetId).filter((d) => d.type === 'devis' && d.statut !== 'refuse').slice(-1)[0] || null;
+    return this.facturation(projetId).filter((d) => d.type === 'devis' && !['refuse', 'expire'].includes(d.statut) && !this.devisExpire(d)).slice(-1)[0] || null;
+  },
+
+  /** Devis non accepté dont la validité est passée : l'offre est caduque. */
+  devisExpire(d) {
+    return !!d && d.type === 'devis' && ['brouillon', 'envoye'].includes(d.statut) && !!d.echeance && Dates.daysUntil(d.echeance) < 0;
+  },
+
+  /** Rang de la relance à faire sur un devis envoyé (1 ou 2), 0 sinon. */
+  relanceDevisAFaire(d) {
+    if (!d || d.type !== 'devis' || d.statut !== 'envoye' || this.devisExpire(d) || !d.dateDoc) return 0;
+    const ecoules = -Dates.daysUntil(d.dateDoc);
+    const faites = (d.relances || []).length;
+    const rang = RELANCES_DEVIS_JOURS.filter((j) => ecoules >= j).length;
+    return rang > faites ? faites + 1 : 0;
+  },
+
+  /** Date d'exigibilité du solde : validation ARS ou date butoir, la première des deux ; '' si rien ne la déclenche. */
+  soldeExigibleLe(devis) {
+    if (!devis) return '';
+    let butoir = '';
+    if (devis.remisLe) {
+      const d = new Date(`${devis.remisLe}T00:00:00Z`);
+      const jour = d.getUTCDate();
+      d.setUTCDate(1);
+      d.setUTCMonth(d.getUTCMonth() + DELAI_SOLDE_MOIS);
+      d.setUTCDate(Math.min(jour, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
+      butoir = d.toISOString().slice(0, 10);
+    }
+    if (devis.arsValideLe && (!butoir || devis.arsValideLe <= butoir)) return devis.arsValideLe;
+    return butoir;
+  },
+
+  /** Demande de règlement de l'acompte (non annulée) d'un devis. */
+  appelAcompte(devis) {
+    return devis ? this.facturation().find((f) => f.type === 'appel' && f.devisId === devis.id && f.statut !== 'annule') || null : null;
+  },
+
+  /** Où en est la mission : étapes franchies du parcours contractuel. */
+  phaseMission(projetId) {
+    const p = this.projet(projetId);
+    const devis = this.devisActif(projetId);
+    const factures = devis ? this.facturation(projetId).filter((f) => f.type === 'facture' && f.devisId === devis.id && f.statut !== 'annulee') : [];
+    const faits = {
+      devis: !!devis && devis.statut !== 'brouillon',
+      contrat: !!devis?.contratSigneLe,
+      acompte: factures.some((f) => f.tranche === ECHEANCIER[0].tranche && f.statut === 'payee'),
+      solde: factures.some((f) => f.tranche === ECHEANCIER[1].tranche && f.statut === 'payee'),
+      terminee: p?.statutMission === 'terminee',
+    };
+    faits.active = faits.contrat && faits.acompte;
+    if (faits.terminee) Object.keys(faits).forEach((k) => { if (k !== 'solde') faits[k] = true; });
+    const courante = PHASES_MISSION.find((ph) => !faits[ph.id]) || null;
+    return { faits, courante, etapes: PHASES_MISSION.map((ph) => ({ ...ph, fait: !!faits[ph.id] })) };
   },
 
   /** Une facture émise et non payée dont l'échéance est passée. */
@@ -2305,23 +2358,33 @@ const Store = {
     return ECHEANCIER.map((t, i) => {
       const f = factures.find((x) => x.tranche === t.tranche) || null;
       const ht = i === 0 ? acompte : Math.round((devis.montantHt - acompte) * 100) / 100;
-      const prete = devis.statut === 'accepte' && (i === 0 || !!devis.arsValideLe);
-      return { ...t, montantHt: ht, montantTtc: Math.round(ht * (100 + devis.tauxTva)) / 100, facture: f, aEmettre: !f && prete,
+      const appel = i === 0 ? this.appelAcompte(devis) : null;
+      const exigible = i === 0 ? '' : this.soldeExigibleLe(devis);
+      const prete = devis.statut === 'accepte' && (i === 0 ? !appel : (!!exigible && exigible <= Dates.today()));
+      return { ...t, montantHt: ht, montantTtc: Math.round(ht * (100 + devis.tauxTva)) / 100, facture: f, appel, exigible, aEmettre: !f && prete,
                enAttente: !f && !prete };
     });
   },
 
-  /** Factures à émettre : acompte d'un devis accepté, solde une fois le projet de santé validé par l'ARS. */
+  /** Actions de facturation à mener : relance ou expiration du devis, demande d'acompte, solde exigible. */
   facturesAEmettre(projetId) {
-    const devis = this.devisActif(projetId);
-    if (!devis || devis.statut !== 'accepte') return [];
-    const factures = this.facturation(projetId).filter((f) => f.type === 'facture' && f.devisId === devis.id && f.statut !== 'annulee');
     const sorties = [];
-    if (!factures.some((f) => f.tranche === 'commande')) {
-      sorties.push({ titre: "Facture d'acompte à émettre", texte: `Devis ${devis.numero} accepté : ${ECHEANCIER[0].part} % à la commande` });
+    const expires = this.facturation(projetId).filter((d) => this.devisExpire(d));
+    const devis = this.devisActif(projetId);
+    if (expires.length && !devis) {
+      sorties.push({ titre: 'Devis expiré', texte: `Devis ${expires.slice(-1)[0].numero} non signé dans les ${VALIDITE_DEVIS_JOURS} jours : émettez un nouveau devis si le client le souhaite` });
     }
-    if (devis.arsValideLe && !factures.some((f) => f.tranche === 'validation_ars')) {
-      sorties.push({ titre: 'Facture de solde à émettre', texte: `Projet de santé validé par l'ARS le ${Dates.format(devis.arsValideLe)} : ${ECHEANCIER[1].part} %` });
+    if (!devis) return sorties;
+    const rang = this.relanceDevisAFaire(devis);
+    if (rang) sorties.push({ titre: `Devis à relancer (${rang === 1 ? 'premier rappel' : 'second rappel'})`, texte: `Devis ${devis.numero} valable jusqu'au ${Dates.format(devis.echeance)}` });
+    if (devis.statut !== 'accepte') return sorties;
+    const factures = this.facturation(projetId).filter((f) => f.type === 'facture' && f.devisId === devis.id && f.statut !== 'annulee');
+    if (!factures.some((f) => f.tranche === 'commande') && !this.facturation(projetId).some((f) => f.type === 'appel' && f.devisId === devis.id && f.statut !== 'annule')) {
+      sorties.push({ titre: "Demande d'acompte à émettre", texte: `Dossier contractuel signé : ${ECHEANCIER[0].part} % avant le démarrage de la mission` });
+    }
+    const exigible = this.soldeExigibleLe(devis);
+    if (exigible && exigible <= Dates.today() && !factures.some((f) => f.tranche === 'validation_ars')) {
+      sorties.push({ titre: 'Facture de solde à émettre', texte: `Solde de ${ECHEANCIER[1].part} % exigible depuis le ${Dates.format(exigible)}` });
     }
     return sorties;
   },
@@ -2343,6 +2406,46 @@ const Store = {
   },
   creerDevis(montantHt) { return this._majFacturation('creerDevis', montantHt ? { montantHt } : {}); },
   creerFacture(devisId, tranche) { return this._majFacturation('creerFacture', { devisId, tranche }); },
+  creerAppelAcompte(devisId) { return this._majFacturation('creerAppelAcompte', { devisId }); },
+
+  /** Dossier contractuel unique, puis liens de signature pour le client et ElodiaTech. */
+  async genererDossierContractuel(devisId, signataires) {
+    const rep = await this._appelExpert('genererDossierContractuel', { devisId });
+    this.commit((s) => {
+      const id = s.projetActifId;
+      s.facturation[id] = rep.facturation || [];
+      if (rep.document) {
+        if (!s.documents[id]) s.documents[id] = [];
+        s.documents[id].unshift(rep.document);
+      }
+    });
+    if (rep.document && signataires?.length) {
+      await this.preparerSignature({ titre: rep.document.nom, docUrl: rep.document.url, signataires, piece: '', categorie: 'Juridique' });
+    }
+    return rep.document;
+  },
+
+  /** Clôture : procès-verbal de fin de mission, accès client fermé. */
+  async cloturerMission(force) {
+    const rep = await this._appelExpert('cloturerMission', { force: !!force });
+    this.commit((s) => {
+      const p = s.projets.find((x) => x.id === s.projetActifId);
+      if (p) { p.statutMission = 'terminee'; p.closLe = rep.closLe; p.jeton = ''; }
+      if (rep.pv) {
+        if (!s.documents[s.projetActifId]) s.documents[s.projetActifId] = [];
+        s.documents[s.projetActifId].unshift({ ...rep.pv, cat: 'Juridique', type: 'gdoc', auteur: 'ElodiaTech', piece: '' });
+      }
+    });
+    return rep;
+  },
+
+  async rouvrirMission() {
+    await this._appelExpert('rouvrirMission', {});
+    this.commit((s) => {
+      const p = s.projets.find((x) => x.id === s.projetActifId);
+      if (p) { p.statutMission = ''; p.closLe = ''; }
+    });
+  },
   majFacturation(doc) { return this._majFacturation('enregistrerFacturation', { doc }); },
   supprimerFacturation(id) { return this._majFacturation('supprimerFacturation', { id }); },
 

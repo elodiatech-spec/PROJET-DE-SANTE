@@ -1503,7 +1503,7 @@ const App = {
     async 'fact-statut'(el) {
       const statut = el.dataset.statut;
       const go = async () => {
-        try { await Store.majFacturation({ id: el.dataset.id, statut }); toast(statut === 'accepte' ? 'Devis accepté : l\'acompte peut être facturé.' : 'État mis à jour.', 'ok'); }
+        try { await Store.majFacturation({ id: el.dataset.id, statut }); toast(statut === 'accepte' ? 'Devis accepté : demandez l\'acompte.' : 'État mis à jour.', 'ok'); }
         catch (err) { toast(`Impossible : ${err.message}`, 'danger'); }
       };
       if (statut === 'refuse') {
@@ -1521,6 +1521,109 @@ const App = {
         libelle: 'Enregistrer',
         onSubmit: async (v) => {
           try { await Store.majFacturation({ id: d.id, arsValideLe: v.date }); toast('Validation enregistrée : la facture de solde peut être émise.', 'ok'); }
+          catch (err) { toast(`Impossible : ${err.message}`, 'danger'); }
+        },
+      });
+    },
+
+    /* Dossier contractuel unique (conditions particulières, devis, mandat d'accompagnement, confidentialité, mandat administratif),
+       puis liens de signature pour le client et ElodiaTech. */
+    async 'fact-contrat'(el) {
+      const d = Store.facturation().find((x) => x.id === el.dataset.id);
+      const p = Store.projet();
+      if (!d || !p) return;
+      const em = Store.emetteur();
+      const signataires = [
+        ...(p.client?.nom ? [{ nom: p.client.nom, email: p.client.email || '', qualite: p.client.fonction || 'Représentant du client' }] : []),
+        { nom: em.representant, email: em.courrielRepresentant || em.courriel || '', qualite: `${em.qualite} — ${em.nomCommercial}` },
+      ];
+      Modal.confirmer({
+        titre: `Dossier contractuel — devis ${d.numero}`,
+        texte: `Un seul document à signer, créé dans « Juridique » : conditions particulières (échéancier ${ECHEANCIER[0].part} / ${ECHEANCIER[1].part}, solde exigible au plus tard ${DELAI_SOLDE_MOIS} mois après la remise ou le dépôt, accès fermé en fin de mission), `
+          + `devis, mandat d'accompagnement, accord de confidentialité et mandat administratif. Signataires : ${signataires.map((x) => x.nom).join(' et ')}. `
+          + `Relisez-le et cochez les domaines du mandat administratif avant d'envoyer les liens depuis l'onglet Signatures. Sa signature complète vaut acceptation du devis.`
+          + (p.client?.email ? '' : ' Le client n\'a pas de courriel dans sa fiche : son lien sera à transmettre à la main.'),
+        libelle: 'Créer le dossier et les liens',
+        onConfirm: async () => {
+          try {
+            await Store.genererDossierContractuel(d.id, signataires);
+            toast('Dossier contractuel créé et liens de signature prêts. Envoyez-les depuis l\'onglet Signatures.', 'ok');
+          } catch (err) { toast(`Impossible : ${err.message}`, 'danger'); }
+        },
+      });
+    },
+
+    'fact-appel'(el) {
+      const devis = Store.facturation().find((x) => x.id === el.dataset.id);
+      const tr = Store.echeancier(devis)[0];
+      if (!devis || !tr) return;
+      Modal.confirmer({
+        titre: "Demande de règlement de l'acompte",
+        texte: `${tr.part} % du devis ${devis.numero} : ${eurosCts(tr.montantHt)} HT, ${eurosCts(tr.montantTtc)} TTC. Ce n'est pas une facture : la facture d'acompte, acquittée, sera créée quand vous noterez l'encaissement.`,
+        libelle: 'Créer la demande',
+        onConfirm: async () => {
+          try { await Store.creerAppelAcompte(devis.id); toast('Demande de règlement créée dans « 04 — Finances ». Envoyez-la au client.', 'ok'); }
+          catch (err) { toast(`Impossible : ${err.message}`, 'danger'); }
+        },
+      });
+    },
+
+    'fact-encaisser'(el) {
+      const f = Store.facturation().find((x) => x.id === el.dataset.id);
+      if (!f) return;
+      Modal.formulaire({
+        titre: `Acompte encaissé — ${f.numero}`,
+        soustitre: `${eurosCts(f.montantTtc)} TTC. La facture d'acompte, acquittée, est créée automatiquement.`,
+        champs: [
+          { id: 'date', label: "Date d'encaissement", type: 'date', requis: true, valeur: Dates.today() },
+          { id: 'mode', label: 'Mode de règlement', type: 'select', valeur: 'Virement', options: ['Virement', 'Prélèvement SEPA', 'Chèque', 'Autre'].map((v) => ({ v, l: v })) },
+        ],
+        libelle: "Enregistrer et émettre la facture d'acompte",
+        onSubmit: async (v) => {
+          try { await Store.majFacturation({ id: f.id, statut: 'regle', payeLe: v.date, modePaiement: v.mode }); toast("Acompte encaissé : facture d'acompte émise.", 'ok'); }
+          catch (err) { toast(`Impossible : ${err.message}`, 'danger'); }
+        },
+      });
+    },
+
+    'fact-remis'(el) {
+      const d = Store.facturation().find((x) => x.id === el.dataset.id);
+      if (!d) return;
+      const f1 = Store.projet()?.formule === 'F1';
+      Modal.formulaire({
+        titre: f1 ? 'Remise du projet de santé finalisé' : "Dépôt du dossier complet auprès de l'ARS",
+        soustitre: `Le solde devient exigible ${DELAI_SOLDE_MOIS} mois après cette date, si l'ARS n'a pas validé avant (conditions particulières, article 2).`,
+        champs: [{ id: 'date', label: f1 ? 'Date de remise au client' : 'Date de dépôt', type: 'date', requis: true, valeur: d.remisLe || Dates.today() }],
+        libelle: 'Enregistrer',
+        onSubmit: async (v) => {
+          try { await Store.majFacturation({ id: d.id, remisLe: v.date }); toast(`Date enregistrée : solde exigible au plus tard le ${Dates.format(Store.soldeExigibleLe(Store.facturation().find((x) => x.id === d.id)))}.`, 'ok'); }
+          catch (err) { toast(`Impossible : ${err.message}`, 'danger'); }
+        },
+      });
+    },
+
+    'mission-cloturer'() {
+      const ph = Store.phaseMission();
+      const go = async (force) => {
+        try { await Store.cloturerMission(force); toast("Mission clôturée : procès-verbal créé, accès client fermé.", 'ok'); }
+        catch (err) { toast(`Impossible : ${err.message}`, 'danger'); }
+      };
+      Modal.confirmer({
+        titre: 'Clôturer la mission',
+        texte: (ph.faits.solde ? '' : 'Le solde n\'est pas encaissé. ')
+          + "Le procès-verbal de fin de mission est créé dans « Juridique » et le lien du client cesse de fonctionner. Avez-vous prévenu le client de télécharger ses documents ?",
+        libelle: ph.faits.solde ? 'Clôturer' : 'Clôturer quand même', danger: !ph.faits.solde,
+        onConfirm: () => go(!ph.faits.solde),
+      });
+    },
+
+    'mission-rouvrir'() {
+      Modal.confirmer({
+        titre: 'Rouvrir la mission',
+        texte: "La mission repasse en cours. Le client n'a plus de lien : créez-en un nouveau depuis sa fiche si vous lui rouvrez l'accès.",
+        libelle: 'Rouvrir',
+        onConfirm: async () => {
+          try { await Store.rouvrirMission(); toast('Mission rouverte.', 'ok'); }
           catch (err) { toast(`Impossible : ${err.message}`, 'danger'); }
         },
       });
@@ -1562,6 +1665,13 @@ const App = {
     'fact-relance'(el) {
       const f = Store.facturation().find((x) => x.id === el.dataset.id);
       if (!f) return;
+      if (f.type === 'devis') {
+        const rang = Store.relanceDevisAFaire(f) || 1;
+        Store.majFacturation({ id: f.id, relances: [...(f.relances || []), { date: Dates.today(), niveau: rang }] })
+          .then(() => toast('Rappel du devis consigné.', 'ok'))
+          .catch((err) => toast(`Impossible : ${err.message}`, 'danger'));
+        return;
+      }
       Modal.formulaire({
         titre: `Relance envoyée — facture ${f.numero}`,
         soustitre: "À consigner une fois le courriel envoyé : la date et le niveau servent à choisir la relance suivante.",

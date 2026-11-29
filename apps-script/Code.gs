@@ -54,7 +54,9 @@ var ONGLETS = {
     "drive_url",
     "site_url",
     "notes",
-    "jeton"
+    "jeton",
+    "statut_mission",
+    "clos_le"
   ],
   "Prestations": [
     "projet_id",
@@ -205,7 +207,8 @@ var ONGLETS = {
   // Devis, factures, paiements et relances (expert seul).
   "Facturation": [
     "projet_id", "id", "type", "numero", "statut", "libelle", "tranche", "montant_ht", "taux_tva", "devis_id", "date_doc",
-    "echeance", "accepte_le", "ars_valide_le", "paye_le", "mode_paiement", "relances", "doc_url", "notes", "cree_le", "maj_le"
+    "echeance", "accepte_le", "ars_valide_le", "paye_le", "mode_paiement", "relances", "doc_url", "notes", "cree_le", "maj_le",
+    "remis_le", "contrat_url", "contrat_signe_le"
   ],
   // Société émettrice des devis, factures et contrats : une seule ligne.
   // Lue par l'expert seul (coordonnées bancaires).
@@ -432,41 +435,9 @@ var AMORCE = {
  "Prestations": [
   [
    "msp-fort-de-france",
-   "P01",
-   "valide",
-   "2025-11-04",
-   "",
-   ""
-  ],
-  [
-   "msp-fort-de-france",
-   "P02",
-   "valide",
-   "2025-11-06",
-   "",
-   ""
-  ],
-  [
-   "msp-fort-de-france",
-   "P03",
-   "valide",
-   "2025-11-08",
-   "",
-   ""
-  ],
-  [
-   "msp-fort-de-france",
    "P04",
    "valide",
    "2025-11-11",
-   "",
-   ""
-  ],
-  [
-   "msp-fort-de-france",
-   "P05",
-   "valide",
-   "2025-11-12",
    "",
    ""
   ],
@@ -704,41 +675,9 @@ var AMORCE = {
   ],
   [
    "msp-pointe-a-pitre",
-   "P01",
-   "valide",
-   "2026-03-04",
-   "",
-   ""
-  ],
-  [
-   "msp-pointe-a-pitre",
-   "P02",
-   "valide",
-   "2026-03-06",
-   "",
-   ""
-  ],
-  [
-   "msp-pointe-a-pitre",
-   "P03",
-   "valide",
-   "2026-03-08",
-   "",
-   ""
-  ],
-  [
-   "msp-pointe-a-pitre",
    "P04",
    "valide",
    "2026-03-11",
-   "",
-   ""
-  ],
-  [
-   "msp-pointe-a-pitre",
-   "P05",
-   "valide",
-   "2026-03-12",
    "",
    ""
   ],
@@ -928,41 +867,9 @@ var AMORCE = {
   ],
   [
    "cds-gros-morne",
-   "P01",
-   "valide",
-   "2026-06-04",
-   "",
-   ""
-  ],
-  [
-   "cds-gros-morne",
-   "P02",
-   "valide",
-   "2026-06-06",
-   "",
-   ""
-  ],
-  [
-   "cds-gros-morne",
-   "P03",
-   "valide",
-   "2026-06-08",
-   "",
-   ""
-  ],
-  [
-   "cds-gros-morne",
    "P04",
    "valide",
    "2026-06-11",
-   "",
-   ""
-  ],
-  [
-   "cds-gros-morne",
-   "P05",
-   "valide",
-   "2026-06-12",
    "",
    ""
   ],
@@ -1056,41 +963,9 @@ var AMORCE = {
   ],
   [
    "cds-cayenne",
-   "P01",
-   "valide",
-   "2026-07-04",
-   "",
-   ""
-  ],
-  [
-   "cds-cayenne",
-   "P02",
-   "valide",
-   "2026-07-06",
-   "",
-   ""
-  ],
-  [
-   "cds-cayenne",
-   "P03",
-   "valide",
-   "2026-07-08",
-   "",
-   ""
-  ],
-  [
-   "cds-cayenne",
    "P04",
    "valide",
    "2026-07-11",
-   "",
-   ""
-  ],
-  [
-   "cds-cayenne",
-   "P05",
-   "a_valider",
-   "2026-08-02",
    "",
    ""
   ],
@@ -1281,66 +1156,14 @@ var AMORCE = {
  ],
  "Catalogue": [
   [
-   "P01",
-   "L0",
-   "Cadrage & démarrage",
-   "Questionnaire de faisabilité",
-   "Recueil des informations sur l'équipe, le territoire et la maturité du projet.",
-   "Questionnaire complété",
-   "client",
-   3,
-   "OUI",
-   "OUI",
-   "OUI"
-  ],
-  [
-   "P02",
-   "L0",
-   "Cadrage & démarrage",
-   "Rendez-vous découverte (visio)",
-   "Échange de cadrage avec l'expert : ambitions, contraintes, calendrier cible.",
-   "Compte rendu de cadrage",
-   "mixte",
-   2,
-   "OUI",
-   "OUI",
-   "OUI"
-  ],
-  [
-   "P03",
-   "L0",
-   "Cadrage & démarrage",
-   "Validation du périmètre & de l'offre",
-   "Choix de la formule d'accompagnement et validation du périmètre d'intervention.",
-   "Proposition commerciale signée",
-   "mixte",
-   2,
-   "OUI",
-   "OUI",
-   "OUI"
-  ],
-  [
    "P04",
    "L0",
    "Cadrage & démarrage",
-   "Signature du mandat d'accompagnement",
-   "Signature électronique du devis et du mandat d'accompagnement ElodiaTech.",
-   "Mandat signé (eIDAS)",
+   "Signature du dossier contractuel",
+   "Signature électronique unique du dossier contractuel : conditions particulières, devis, mandat d'accompagnement, accord de confidentialité et mandat administratif.",
+   "Dossier contractuel signé (eIDAS)",
    "client",
    3,
-   "OUI",
-   "OUI",
-   "OUI"
-  ],
-  [
-   "P05",
-   "L0",
-   "Cadrage & démarrage",
-   "Ouverture de l'espace client & du Drive",
-   "Création de l'espace de suivi, du coffre-fort documentaire et des accès de l'équipe.",
-   "Accès plateforme & Drive",
-   "expert",
-   1,
    "OUI",
    "OUI",
    "OUI"
@@ -2324,65 +2147,65 @@ var AMORCE = {
   ]
  ],
  "Experts": [
- [
-  "exp1",
-  "ARNOBE Frédéric",
-  "Expert projets de santé · fondateur",
-  "elodiatech@gmail.com",
-  "",
-  "OUI"
- ]
-],
+  [
+   "exp1",
+   "ARNOBE Frédéric",
+   "Expert projets de santé · fondateur",
+   "elodiatech@gmail.com",
+   "",
+   "OUI"
+  ]
+ ],
  "Prestataires": [
- [
-  "v1",
-  "ComptaSanté Antilles",
-  "Expert-comptable",
-  "SISA, paie et fiscalité des structures de santé",
-  "contact@comptasante.fr",
-  "LE"
- ],
- [
-  "v2",
-  "WEDA",
-  "Logiciel médical",
-  "Solution labellisée Ségur, lecteurs CPx",
-  "commercial@weda.fr",
-  "LE"
- ],
- [
-  "v3",
-  "Maiia / Cegedim",
-  "Logiciel médical",
-  "Agenda partagé, téléconsultation, Ségur",
-  "contact@maiia.com",
-  "LE"
- ],
- [
-  "v4",
-  "ArchiSanté Caraïbes",
-  "Architecte",
-  "ERP catégorie 5, accessibilité PMR",
-  "agence@archisante.fr",
-  "LE"
- ],
- [
-  "v5",
-  "BET Tropic Ingénierie",
-  "Bureau d'études",
-  "Fluides, thermique, acoustique en milieu tropical",
-  "etudes@tropic-ing.fr",
-  "LE"
- ],
- [
-  "v6",
-  "Studio ElodiaTech",
-  "Identité visuelle",
-  "Logo, charte graphique, site internet",
-  "studio@elodiatech.com",
-  "LF"
+  [
+   "v1",
+   "ComptaSanté Antilles",
+   "Expert-comptable",
+   "SISA, paie et fiscalité des structures de santé",
+   "contact@comptasante.fr",
+   "LE"
+  ],
+  [
+   "v2",
+   "WEDA",
+   "Logiciel médical",
+   "Solution labellisée Ségur, lecteurs CPx",
+   "commercial@weda.fr",
+   "LE"
+  ],
+  [
+   "v3",
+   "Maiia / Cegedim",
+   "Logiciel médical",
+   "Agenda partagé, téléconsultation, Ségur",
+   "contact@maiia.com",
+   "LE"
+  ],
+  [
+   "v4",
+   "ArchiSanté Caraïbes",
+   "Architecte",
+   "ERP catégorie 5, accessibilité PMR",
+   "agence@archisante.fr",
+   "LE"
+  ],
+  [
+   "v5",
+   "BET Tropic Ingénierie",
+   "Bureau d'études",
+   "Fluides, thermique, acoustique en milieu tropical",
+   "etudes@tropic-ing.fr",
+   "LE"
+  ],
+  [
+   "v6",
+   "Studio ElodiaTech",
+   "Identité visuelle",
+   "Logo, charte graphique, site internet",
+   "studio@elodiatech.com",
+   "LF"
+  ]
  ]
-]
 };
 
 /* ==========================================================================
@@ -2610,7 +2433,7 @@ function projetDuJeton(jeton) {
   if (!jeton || jeton.length < 12) return null;
   var trouve = null;
   lireOnglet('Projets').forEach(function (r) {
-    if (r.jeton && String(r.jeton) === jeton) trouve = r.id;
+    if (r.jeton && String(r.jeton) === jeton && String(r.statut_mission || '') !== 'terminee') trouve = r.id;
   });
   return trouve;
 }
@@ -2773,6 +2596,8 @@ function construireDonnees(projetIdUnique) {
       // ne reçoit ni les remarques prises sur son dossier, ni sa propre clé.
       notes: projetIdUnique ? '' : (r.notes || ''),
       jeton: projetIdUnique ? '' : (r.jeton || ''),
+      statutMission: String(r.statut_mission || ''),
+      closLe: iso(r.clos_le),
       prestations: {}
     };
   });
@@ -2996,6 +2821,7 @@ function doPost(e) {
     if (requete.action === 'genererJeton') {
       if (acces.role !== 'expert') throw new Error('Réservé à l\'expert.');
       verrou.waitLock(25000);
+      if (String(projetLigne_(String(requete.projetId)).statut_mission || '') === 'terminee') throw new Error('Mission clôturée : rouvrez-la avant de créer un lien client.');
       return json({ ok: true, jeton: jetonDuProjet(String(requete.projetId)) });
     }
 
@@ -3039,10 +2865,16 @@ function doPost(e) {
     }
 
     // Facturation : réservée à l'expert.
-    if (['creerDevis', 'creerFacture', 'enregistrerFacturation', 'supprimerFacturation'].indexOf(requete.action) !== -1) {
+    if (['genererDossierContractuel', 'cloturerMission', 'rouvrirMission'].indexOf(requete.action) !== -1) {
       if (acces.role !== 'expert') throw new Error('Réservé à l\'expert.');
       verrou.waitLock(25000);
-      var fn = { creerDevis: creerDevis, creerFacture: creerFacture, enregistrerFacturation: enregistrerFacturation, supprimerFacturation: supprimerFacturation }[requete.action];
+      var fnP = { genererDossierContractuel: genererDossierContractuel, cloturerMission: cloturerMission, rouvrirMission: rouvrirMission }[requete.action];
+      return json(Object.assign({ ok: true }, fnP(requete)));
+    }
+    if (['creerDevis', 'creerFacture', 'creerAppelAcompte', 'enregistrerFacturation', 'supprimerFacturation'].indexOf(requete.action) !== -1) {
+      if (acces.role !== 'expert') throw new Error('Réservé à l\'expert.');
+      verrou.waitLock(25000);
+      var fn = { creerDevis: creerDevis, creerFacture: creerFacture, creerAppelAcompte: creerAppelAcompte, enregistrerFacturation: enregistrerFacturation, supprimerFacturation: supprimerFacturation }[requete.action];
       return json({ ok: true, facturation: fn(requete) });
     }
     // Envois et démarches : réservés à l'expert.
@@ -4990,6 +4822,8 @@ function finaliserSiComplet_(projetId, docId) {
     } catch (e) { /* le rattachement se fait alors à la main dans le dépôt */ }
   }
 
+  try { contratSigne_(projetId, docId); } catch (e) { /* le devis se met alors à jour à la main */ }
+
   var sigId = String(lignes[0].signature_id || '');
   if (sigId) {
     try { ecrireLigne(ECRITURE.signatures, [projetId, sigId], { statut: 'signe', date: aujourdhui, url: pdf ? pdf.url : cert.url, certificat: cert.url }); }
@@ -5776,7 +5610,7 @@ var ECHEANCIER_ = [
 ];
 var PRIX_FORMULES_ = { F1: 5900, F2: 8900, F3: 12500 };
 var VALIDITE_DEVIS_JOURS = 30;
-var STATUTS_DEVIS_ = ['brouillon', 'envoye', 'accepte', 'refuse'];
+var STATUTS_DEVIS_ = ['brouillon', 'envoye', 'accepte', 'refuse', 'expire'];
 var STATUTS_FACTURE_ = ['emise', 'payee', 'annulee'];
 var EMETTEUR_SERVEUR_DEFAUT = {
   denomination: 'SARL 17 OCTOBRE', nomCommercial: 'ElodiaTech', forme: 'Société à responsabilité limitée', capital: '1 000 €',
@@ -5787,7 +5621,8 @@ var EMETTEUR_SERVEUR_DEFAUT = {
 var CHAMPS_FACT = {
   type: 'type', numero: 'numero', statut: 'statut', libelle: 'libelle', tranche: 'tranche', montantHt: 'montant_ht', tauxTva: 'taux_tva',
   devisId: 'devis_id', dateDoc: 'date_doc', echeance: 'echeance', accepteLe: 'accepte_le', arsValideLe: 'ars_valide_le', payeLe: 'paye_le',
-  modePaiement: 'mode_paiement', relances: 'relances', docUrl: 'doc_url', notes: 'notes', creeLe: 'cree_le', majLe: 'maj_le'
+  modePaiement: 'mode_paiement', relances: 'relances', docUrl: 'doc_url', notes: 'notes', creeLe: 'cree_le', majLe: 'maj_le',
+  remisLe: 'remis_le', contratUrl: 'contrat_url', contratSigneLe: 'contrat_signe_le'
 };
 
 function arrondi_(n) { return Math.round((Number(n) || 0) * 100) / 100; }
@@ -5835,7 +5670,8 @@ function factDepuisLigne_(r) {
     tranche: String(r.tranche || ''), montantHt: ht, tauxTva: taux, montantTva: tva, montantTtc: arrondi_(ht + tva), devisId: String(r.devis_id || ''),
     dateDoc: date(r.date_doc), echeance: date(r.echeance), accepteLe: date(r.accepte_le), arsValideLe: date(r.ars_valide_le), payeLe: date(r.paye_le),
     modePaiement: String(r.mode_paiement || ''), relances: relances, docUrl: String(r.doc_url || ''), notes: String(r.notes || ''),
-    creeLe: String(r.cree_le || ''), majLe: String(r.maj_le || '')
+    creeLe: String(r.cree_le || ''), majLe: String(r.maj_le || ''),
+    remisLe: date(r.remis_le), contratUrl: String(r.contrat_url || ''), contratSigneLe: date(r.contrat_signe_le)
   };
 }
 
@@ -5862,7 +5698,7 @@ function ligneFact_(projetId, id) {
 /** Numéro suivant dans la série (D26-00001 pour les devis, F26-00001 pour les factures), tous clients confondus. */
 function numeroSuivant_(type) {
   var an = aujourdhui_().slice(2, 4);
-  var prefixe = (type === 'devis' ? 'D' : 'F') + an;
+  var prefixe = ({ devis: 'D', appel: 'R' }[type] || 'F') + an;
   var max = 0;
   lireOnglet('Facturation').forEach(function (r) {
     var m = String(r.numero || '').match(new RegExp('^' + prefixe + '-?(\\d+)$'));
@@ -5898,6 +5734,10 @@ function creerDevis(requete) {
   var p = projetLigne_(projetId);
   var formule = String(p.formule || '');
   if (!PRIX_FORMULES_[formule]) throw new Error('Formule du projet non reconnue.');
+  // Un devis non accepté dont la validité est passée est caduc : il est classé « expiré » et ne bloque plus.
+  lireOnglet('Facturation').forEach(function (r) {
+    if (String(r.projet_id) === projetId && devisExpire_(factDepuisLigne_(r))) ecrireFact_(projetId, String(r.id), { statut: 'expire' });
+  });
   var enCours = lireOnglet('Facturation').filter(function (r) {
     return String(r.projet_id) === projetId && r.type === 'devis' && ['brouillon', 'envoye', 'accepte'].indexOf(String(r.statut)) !== -1;
   })[0];
@@ -5912,7 +5752,9 @@ function creerDevis(requete) {
   var doc = DocumentApp.openById(copie.getId());
   var corps = doc.getBody();
   var jour = aujourdhui_();
-  var reglement = ECHEANCIER_.map(function (t) { return t.part + ' % ' + t.libelle.charAt(0).toLowerCase() + t.libelle.slice(1); }).join(' ; ') + '. Chaque tranche fait l\'objet d\'une facture, payable à réception.';
+  var reglement = ECHEANCIER_[0].part + ' % à la signature du dossier contractuel, avant le démarrage de la mission ; ' + ECHEANCIER_[1].part
+    + ' % à la validation du projet de santé par l\'ARS ou, au plus tard, ' + DELAI_SOLDE_MOIS + ' mois après la remise du projet de santé finalisé ou le dépôt du dossier (conditions particulières). '
+    + 'Factures payables à réception. Offre valable ' + VALIDITE_DEVIS_JOURS + ' jours.';
   var remplacements = remplacementsClient_(p).concat([
     ['D26\\[•••••\\]', numero],
     ['\\[jj/mm/aaaa\\]', dateFr_(jour)],
@@ -5937,7 +5779,7 @@ function creerDevis(requete) {
   return donneesFacturation_([{ id: projetId }])[projetId];
 }
 
-/** Facture d'une tranche de l'échéancier, calculée d'après le devis accepté. */
+/** Facture de solde : à la validation par l'ARS ou à la date butoir. L'acompte passe par une demande de règlement. */
 function creerFacture(requete) {
   var projetId = String(requete.projetId || '');
   var p = projetLigne_(projetId);
@@ -5947,26 +5789,20 @@ function creerFacture(requete) {
   if (devis.statut !== 'accepte') throw new Error('Le devis doit être accepté avant de facturer.');
   var tranche = ECHEANCIER_.filter(function (t) { return t.tranche === String(requete.tranche); })[0];
   if (!tranche) throw new Error('Tranche inconnue.');
-  var factures = lireOnglet('Facturation').filter(function (r) {
-    return String(r.projet_id) === projetId && r.type === 'facture' && String(r.devis_id) === devis.id && String(r.statut) !== 'annulee';
-  }).map(factDepuisLigne_);
-  if (factures.some(function (f) { return f.tranche === tranche.tranche; })) throw new Error('Cette tranche est déjà facturée.');
-  if (tranche.tranche === 'validation_ars' && !devis.arsValideLe) throw new Error("Indiquez d'abord la date de validation du projet de santé par l'ARS.");
-
-  var premiere = ECHEANCIER_[0];
-  var acompteHt = arrondi_(devis.montantHt * premiere.part / 100);
-  var ht = tranche.tranche === premiere.tranche ? acompteHt : arrondi_(devis.montantHt - acompteHt);
-  var jour = aujourdhui_();
-  var numero = numeroSuivant_('facture');
-  var libelle = (tranche.tranche === premiere.tranche ? 'Facture d\'acompte' : 'Facture de solde') + ' — ' + tranche.part + ' %';
-  var fact = { numero: numero, libelle: libelle, tranche: tranche.tranche, montantHt: ht, tauxTva: devis.tauxTva, dateDoc: jour, echeance: jour };
-  var dossier = sousDossierCategorie(dossierDuProjet(projetId), 'Finances');
-  var doc = creerGoogleDoc_('Facture ' + numero + ' — ' + (p.nom || projetId), htmlFacture_(p, emetteurFacture_(), fact, devis, tranche, acompteHt), dossier.getId());
-  var id = 'fac' + nouveauJeton().slice(0, 8);
-  ecrireFact_(projetId, id, {
-    type: 'facture', numero: numero, statut: 'emise', libelle: libelle, tranche: tranche.tranche, montantHt: ht, tauxTva: devis.tauxTva,
-    devisId: devis.id, dateDoc: jour, echeance: jour, docUrl: doc.url, creeLe: new Date().toISOString()
+  if (tranche.tranche === ECHEANCIER_[0].tranche) {
+    throw new Error("L'acompte se demande par une demande de règlement ; la facture d'acompte est émise à l'encaissement.");
+  }
+  var deja = lireOnglet('Facturation').some(function (r) {
+    return String(r.projet_id) === projetId && r.type === 'facture' && String(r.devis_id) === devis.id && String(r.statut) !== 'annulee' && r.tranche === tranche.tranche;
   });
+  if (deja) throw new Error('Cette tranche est déjà facturée.');
+  var exigible = dateSoldeExigible_(devis);
+  if (!exigible) throw new Error("Indiquez la date de validation par l'ARS, ou la date de remise du projet de santé (ou de dépôt du dossier).");
+  if (exigible > aujourdhui_()) throw new Error('Le solde sera exigible le ' + dateFr_(exigible) + '.');
+  var motif = devis.arsValideLe && devis.arsValideLe <= exigible
+    ? "Projet de santé validé par l'ARS le " + dateFr_(devis.arsValideLe)
+    : 'Échéance contractuelle : ' + DELAI_SOLDE_MOIS + ' mois après la remise du projet de santé ou le dépôt du dossier, le ' + dateFr_(devis.remisLe) + ' (conditions particulières, article 2)';
+  emettreFacture_(projetId, p, devis, tranche, { motifSolde: motif });
   return donneesFacturation_([{ id: projetId }])[projetId];
 }
 
@@ -5987,18 +5823,23 @@ function enregistrerFacturation(requete) {
   var actuel = factDepuisLigne_(ligne);
   var champs = {};
   if (d.statut !== undefined && d.statut !== actuel.statut) {
-    var permis = actuel.type === 'devis' ? STATUTS_DEVIS_ : STATUTS_FACTURE_;
+    var permis = actuel.type === 'devis' ? STATUTS_DEVIS_ : (actuel.type === 'appel' ? STATUTS_APPEL_ : STATUTS_FACTURE_);
     if (permis.indexOf(String(d.statut)) === -1) throw new Error('État non permis pour ce document.');
     if (actuel.type === 'facture' && actuel.statut === 'annulee') throw new Error('Une facture annulée ne se rouvre pas.');
+    if (actuel.type === 'appel' && actuel.statut !== 'emis') throw new Error('Cette demande de règlement est close.');
+    if (actuel.type === 'devis' && d.statut === 'accepte' && devisExpire_(actuel) && !actuel.contratSigneLe) {
+      throw new Error("Devis expiré le " + dateFr_(actuel.echeance) + " : l'offre est caduque (art. 1117 du Code civil). Émettez un nouveau devis.");
+    }
     if (actuel.type === 'devis' && actuel.statut === 'accepte' && d.statut !== 'accepte' && lireOnglet('Facturation').some(function (r) {
       return String(r.devis_id) === actuel.id && String(r.statut) !== 'annulee'; })) throw new Error('Des factures existent : le devis ne peut plus changer d\'état.');
     champs.statut = String(d.statut);
     if (d.statut === 'accepte' && !actuel.accepteLe && d.accepteLe === undefined) champs.accepteLe = aujourdhui_();
-    if (d.statut === 'payee' && !actuel.payeLe && d.payeLe === undefined) champs.payeLe = aujourdhui_();
+    if ((d.statut === 'payee' || d.statut === 'regle') && !actuel.payeLe && d.payeLe === undefined) champs.payeLe = aujourdhui_();
   }
+  if (d.remisLe !== undefined && actuel.type === 'devis') champs.remisLe = dateFact_(d.remisLe);
   if (d.accepteLe !== undefined && actuel.type === 'devis') champs.accepteLe = dateFact_(d.accepteLe);
   if (d.arsValideLe !== undefined && actuel.type === 'devis') champs.arsValideLe = dateFact_(d.arsValideLe);
-  if (d.payeLe !== undefined && actuel.type === 'facture') champs.payeLe = dateFact_(d.payeLe);
+  if (d.payeLe !== undefined && actuel.type !== 'devis') champs.payeLe = dateFact_(d.payeLe);
   if (d.echeance !== undefined) champs.echeance = dateFact_(d.echeance);
   if (d.modePaiement !== undefined) champs.modePaiement = String(d.modePaiement).slice(0, 60);
   if (d.notes !== undefined) champs.notes = String(d.notes).slice(0, 2000);
@@ -6008,7 +5849,15 @@ function enregistrerFacturation(requete) {
     }));
   }
   if (actuel.type === 'facture' && champs.statut === 'payee' && !(champs.payeLe || actuel.payeLe)) throw new Error('Date de paiement obligatoire.');
+  if (champs.payeLe && champs.payeLe > aujourdhui_()) throw new Error('La date d\'encaissement ne peut pas être future.');
   ecrireFact_(projetId, actuel.id, champs);
+  // Acompte encaissé : la facture d'acompte est émise, acquittée.
+  if (actuel.type === 'appel' && champs.statut === 'regle') {
+    var devisA = factDepuisLigne_(ligneFact_(projetId, actuel.devisId));
+    emettreFacture_(projetId, projetLigne_(projetId), devisA, ECHEANCIER_[0], {
+      payeLe: champs.payeLe || actuel.payeLe || aujourdhui_(), modePaiement: champs.modePaiement || actuel.modePaiement || 'Virement'
+    });
+  }
   return donneesFacturation_([{ id: projetId }])[projetId];
 }
 
@@ -6017,7 +5866,7 @@ function supprimerFacturation(requete) {
   var projetId = String(requete.projetId || '');
   var ligne = ligneFact_(projetId, requete.id);
   if (!ligne) throw new Error('Document introuvable.');
-  if (ligne.type !== 'devis' || ['brouillon', 'refuse'].indexOf(String(ligne.statut)) === -1) {
+  if (ligne.type !== 'devis' || ['brouillon', 'refuse', 'expire'].indexOf(String(ligne.statut)) === -1) {
     throw new Error('Seul un devis en brouillon ou refusé se supprime. Une facture s\'annule : la numérotation reste continue.');
   }
   var feuille = assurerOnglet_('Facturation');
@@ -6047,7 +5896,7 @@ function htmlFacture_(p, em, f, devis, tranche, acompteHt) {
     lignes = '<tr>' + cel('Acompte de ' + tranche.part + ' % à la commande — Devis ' + e(devis.numero) + ' (' + e(devis.libelle) + ')<br>Montant total du devis : ' + eurosFr_(devis.montantHt) + ' HT', '70%')
       + cel(eurosFr_(f.montantHt), '30%', false, true) + '</tr>';
   } else {
-    lignes = '<tr>' + cel('Solde de ' + tranche.part + ' % — Devis ' + e(devis.numero) + ' (' + e(devis.libelle) + ')<br>Projet de santé validé par l\'ARS le ' + dateFr_(devis.arsValideLe)
+    lignes = '<tr>' + cel('Solde de ' + tranche.part + ' % — Devis ' + e(devis.numero) + ' (' + e(devis.libelle) + ')<br>' + e(f.motifSolde || ("Projet de santé validé par l'ARS le " + dateFr_(devis.arsValideLe)))
       + '<br>Montant total du devis : ' + eurosFr_(devis.montantHt) + ' HT, dont acompte déjà facturé : ' + eurosFr_(acompteHt) + ' HT', '70%')
       + cel(eurosFr_(f.montantHt), '30%', false, true) + '</tr>';
   }
@@ -6055,7 +5904,8 @@ function htmlFacture_(p, em, f, devis, tranche, acompteHt) {
     ? '<br>Titulaire : ' + aCompleter(em.titulaireCompte || em.denomination) + '<br>IBAN : ' + e(em.iban) + (em.bic ? ' — BIC : ' + e(em.bic) : '') + (em.banque ? ' (' + e(em.banque) + ')' : '')
     : '<br>Coordonnées bancaires : [à compléter dans la fiche Société émettrice]';
   return '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>'
-    + '<p style="' + police + 'font-size:20pt;font-weight:bold;color:' + COULEURS_PDS.titre + ';">FACTURE</p>'
+    + '<p style="' + police + 'font-size:20pt;font-weight:bold;color:' + COULEURS_PDS.titre + ';">' + (f.appel ? 'DEMANDE DE RÈGLEMENT' : 'FACTURE') + '</p>'
+    + (f.appel ? '<p style="' + police + 'font-size:9.5pt;color:#5b6b7b;">Ce document n\'est pas une facture. La facture d\'acompte, acquittée, vous sera adressée à réception du règlement.</p>' : '')
     + '<p style="' + police + 'font-size:10.5pt;"><strong>N° ' + e(f.numero) + '</strong> — ' + e(f.libelle) + '<br>Date : ' + dateFr_(f.dateDoc) + ' — Échéance : à réception (' + dateFr_(f.echeance) + ')</p>'
     + '<table style="border-collapse:collapse;width:100%;"><tr>'
     + '<td style="' + police + 'font-size:9.5pt;width:50%;vertical-align:top;' + bord + '"><strong>ÉMETTEUR</strong><br><strong>' + e(em.nomCommercial) + '</strong> — ' + e(em.denomination) + '<br>'
@@ -6068,11 +5918,305 @@ function htmlFacture_(p, em, f, devis, tranche, acompteHt) {
     + '<table style="border-collapse:collapse;width:100%;margin-top:6pt;"><tr>' + cel('', '60%') + cel('Total HT', '20%', true) + cel(eurosFr_(f.montantHt), '20%', false, true) + '</tr>'
     + '<tr>' + cel('', '60%') + cel('TVA ' + String(f.tauxTva).replace('.', ',') + ' %', '20%', true) + cel(eurosFr_(tva), '20%', false, true) + '</tr>'
     + '<tr>' + cel('', '60%') + cel('<strong>TOTAL TTC</strong>', '20%', true) + cel('<strong>' + eurosFr_(ttc) + '</strong>', '20%', false, true) + '</tr></table>'
-    + par('<strong>Règlement</strong> : par virement bancaire, à réception de la facture.' + banque)
+    + (f.payeLe ? par('<strong>Facture acquittée</strong> le ' + dateFr_(f.payeLe) + (f.modePaiement ? ' (' + e(f.modePaiement) + ')' : '') + '.')
+      : par('<strong>Règlement</strong> : par virement bancaire, à réception ' + (f.appel ? 'de la présente demande, en rappelant sa référence ' + e(f.numero) : 'de la facture') + '.' + banque))
     + par('<strong>Conditions</strong> : pas d\'escompte pour paiement anticipé. En cas de retard de paiement : intérêts de retard égaux à trois fois le taux d\'intérêt légal en vigueur, '
       + 'et indemnité forfaitaire pour frais de recouvrement de 40 €.')
     + '<p style="' + police + 'font-size:8.5pt;color:#5b6b7b;text-align:center;">' + e(em.nomCommercial) + ', nom commercial de ' + e(em.denomination) + ' — ' + e(em.adresse) + ', ' + e(em.codePostal) + ' ' + e(em.ville)
     + ' — SIRET ' + e(em.siret) + '</p></body></html>';
+}
+
+/* ==========================================================================
+   PARCOURS CONTRACTUEL : DOSSIER À SIGNER, APPEL D'ACOMPTE, CLÔTURE
+
+   1. Le devis est envoyé ; il est valable VALIDITE_DEVIS_JOURS jours, après
+      quoi l'offre est caduque (art. 1117 du Code civil) : un nouveau devis
+      est alors émis.
+   2. Le dossier contractuel réunit en un seul document, signé une seule fois :
+      les conditions particulières, le devis, le mandat d'accompagnement
+      (conditions générales), l'accord de confidentialité et le mandat
+      administratif. Sa signature complète vaut acceptation du devis.
+   3. La demande de règlement de l'acompte n'est pas une facture ; la facture
+      d'acompte, acquittée, est émise à l'encaissement.
+   4. Le solde est exigible à la validation du projet de santé par l'ARS ou,
+      au plus tard, DELAI_SOLDE_MOIS mois après la remise du projet de santé
+      finalisé (formule F1) ou le dépôt du dossier complet (F2, F3).
+   5. À la clôture : procès-verbal de fin de mission et accès client fermé.
+   ========================================================================== */
+
+var DELAI_SOLDE_MOIS = 3;
+var STATUTS_APPEL_ = ['emis', 'regle', 'annule'];
+
+function ajouterMois_(isoDate, n) {
+  var d = new Date(isoDate + 'T00:00:00Z');
+  var jour = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  var dernier = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(jour, dernier));
+  return Utilities.formatDate(d, 'GMT', 'yyyy-MM-dd');
+}
+
+/** Date à laquelle le solde devient exigible, ou '' si rien ne le déclenche encore. */
+function dateSoldeExigible_(devis) {
+  var butoir = devis.remisLe ? ajouterMois_(devis.remisLe, DELAI_SOLDE_MOIS) : '';
+  if (devis.arsValideLe && (!butoir || devis.arsValideLe <= butoir)) return devis.arsValideLe;
+  return butoir;
+}
+
+function devisExpire_(devis) {
+  return devis.type === 'devis' && ['brouillon', 'envoye'].indexOf(devis.statut) !== -1 && !!devis.echeance && aujourdhui_() > devis.echeance;
+}
+
+function idFichierDrive_(url) {
+  var m = String(url || '').match(/\/d\/([-\w]{20,})/) || String(url || '').match(/[?&]id=([-\w]{20,})/);
+  return m ? m[1] : '';
+}
+
+/** Recopie à la fin de `cible` le corps d'un Google Docs (paragraphes, tableaux, listes, sauts de page). */
+function ajouterCorps_(cible, sourceId) {
+  var src = DocumentApp.openById(sourceId).getBody();
+  var T = DocumentApp.ElementType;
+  for (var i = 0; i < src.getNumChildren(); i++) {
+    var el = src.getChild(i).copy();
+    var t = el.getType();
+    if (t === T.PARAGRAPH) cible.appendParagraph(el);
+    else if (t === T.TABLE) cible.appendTable(el);
+    else if (t === T.LIST_ITEM) cible.appendListItem(el);
+    else if (t === T.PAGE_BREAK) cible.appendPageBreak(el);
+    else if (t === T.HORIZONTAL_RULE) cible.appendHorizontalRule();
+  }
+}
+
+function htmlConditionsParticulieres_(p, em, devis) {
+  var e = echapperHtml_;
+  var police = 'font-family:Arial,sans-serif;';
+  var titre = function (t) { return '<p style="' + police + 'font-size:12pt;font-weight:bold;color:' + COULEURS_PDS.titre + ';margin-top:10pt;">' + t + '</p>'; };
+  var par = function (t) { return '<p style="' + police + 'font-size:10pt;line-height:1.4;text-align:justify;">' + t + '</p>'; };
+  var acompteHt = arrondi_(devis.montantHt * ECHEANCIER_[0].part / 100);
+  var soldeHt = arrondi_(devis.montantHt - acompteHt);
+  var ttc = function (ht) { return eurosFr_(arrondi_(ht * (1 + devis.tauxTva / 100))); };
+  var formule = String(p.formule || '');
+  var remise = formule === 'F1'
+    ? 'la remise au Client du projet de santé finalisé'
+    : 'le dépôt auprès de l\'Agence régionale de santé du dossier complet comprenant le projet de santé';
+  var representant = [p.client_nom, p.client_fonction].filter(Boolean).join(', ');
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>'
+    + '<p style="' + police + 'font-size:20pt;font-weight:bold;color:' + COULEURS_PDS.titre + ';">DOSSIER CONTRACTUEL</p>'
+    + '<p style="' + police + 'font-size:11pt;"><strong>' + e(p.nom || '') + '</strong> — Devis n° ' + e(devis.numero) + ' du ' + dateFr_(devis.dateDoc)
+    + ' — ' + e(devis.libelle) + '</p>'
+    + par('Le présent dossier réunit, dans cet ordre : 1. les conditions particulières ; 2. le devis n° ' + e(devis.numero) + ' ; 3. le mandat d\'accompagnement (conditions générales de prestation) ; '
+      + '4. l\'accord de confidentialité et son annexe 1 ; 5. le mandat administratif. <strong>Il est signé une seule fois, électroniquement, par le Client et par ElodiaTech. '
+      + 'Cette signature unique vaut acceptation de chacun de ces documents.</strong>')
+    + titre('CONDITIONS PARTICULIÈRES')
+    + par('<strong>Entre</strong> ' + e(p.nom || '[Client]') + (representant ? ', représenté(e) par ' + e(representant) : '') + ', ci-après « le Client », <strong>et</strong> '
+      + e(em.denomination) + ', exerçant sous le nom commercial ' + e(em.nomCommercial) + ', SIRET ' + e(em.siret) + ', ' + e(em.adresse) + ', ' + e(em.codePostal) + ' ' + e(em.ville)
+      + ', représentée par ' + e(em.representant) + ', ' + e(String(em.qualite || '').toLowerCase()) + ', ci-après « ElodiaTech ».')
+    + titre('Article 1 — Objet et ordre des documents')
+    + par('Les présentes conditions particulières précisent et, en cas de contradiction, priment le mandat d\'accompagnement pour les points qu\'elles traitent. '
+      + 'Pour le reste, l\'ordre de priorité fixé à l\'article 1 du mandat d\'accompagnement s\'applique.')
+    + titre('Article 2 — Prix et échéancier')
+    + par('Le prix de la mission est de <strong>' + eurosFr_(devis.montantHt) + ' HT</strong>, soit ' + ttc(devis.montantHt) + ' TTC (TVA ' + String(devis.tauxTva).replace('.', ',') + ' %). Il est payé en deux tranches :')
+    + par('— <strong>Acompte de ' + ECHEANCIER_[0].part + ' %</strong>, soit ' + eurosFr_(acompteHt) + ' HT (' + ttc(acompteHt) + ' TTC), exigible à la signature du présent dossier. '
+      + 'La mission démarre à son encaissement. La demande de règlement adressée au Client n\'est pas une facture ; la facture d\'acompte, acquittée, est émise à l\'encaissement.')
+    + par('— <strong>Solde de ' + ECHEANCIER_[1].part + ' %</strong>, soit ' + eurosFr_(soldeHt) + ' HT (' + ttc(soldeHt) + ' TTC), exigible à la première des deux dates suivantes : '
+      + 'la validation du projet de santé par l\'Agence régionale de santé, ou <strong>' + DELAI_SOLDE_MOIS + ' mois après ' + remise + '</strong>. '
+      + 'La mission étant de moyens (article 2 du mandat d\'accompagnement), la décision de l\'organisme et la durée de son instruction n\'affectent pas l\'exigibilité du solde.')
+    + par('Les factures sont payables à réception, par virement. Le Client pourra être invité à régler le solde par prélèvement SEPA : ce mode de paiement ne s\'applique '
+      + 'qu\'après la signature par le Client d\'un mandat de prélèvement SEPA distinct, et chaque prélèvement est précédé d\'une notification de son montant et de sa date au moins 5 jours ouvrés à l\'avance.')
+    + par('Tout retard de paiement entraîne de plein droit les pénalités et l\'indemnité forfaitaire prévues à l\'article 8 du mandat d\'accompagnement (art. L441-10 et D441-5 du Code de commerce).')
+    + titre('Article 3 — Formation du contrat et validité de l\'offre')
+    + par('Le devis est valable ' + VALIDITE_DEVIS_JOURS + ' jours à compter de son émission, soit jusqu\'au ' + dateFr_(devis.echeance) + '. Passé ce délai, l\'offre est caduque (art. 1117 du Code civil) : '
+      + 'un nouveau devis, éventuellement actualisé, est émis. Le contrat est formé à la signature du présent dossier par les deux parties.')
+    + titre('Article 4 — Espace de suivi en ligne')
+    + par('ElodiaTech met à la disposition du Client un espace de suivi en ligne, accessible par un lien personnel réservé aux membres de son équipe. Le Client veille à la confidentialité de ce lien. '
+      + 'L\'accès est fermé à la clôture de la mission. Avant cette date, le Client télécharge les documents qu\'il souhaite conserver ; ElodiaTech lui remet sur demande, '
+      + 'dans les 30 jours suivant la clôture, une copie des livrables payés et des pièces qu\'il a fournies.')
+    + titre('Article 5 — Fin de mission')
+    + par('La mission prend fin à la remise des livrables définitifs et au paiement du solde. ElodiaTech adresse au Client un procès-verbal de fin de mission. '
+      + 'Le Client dispose de 10 jours ouvrés pour formuler des réserves écrites et motivées ; à défaut, la mission est réputée achevée et acceptée.')
+    + titre('Article 6 — Données personnelles')
+    + par('Les données nécessaires à la gestion de la mission sont conservées pendant la durée de la relation contractuelle puis cinq ans (prescription de droit commun, art. 2224 du Code civil) ; '
+      + 'les pièces comptables, dix ans (art. L123-22 du Code de commerce). Les droits prévus par le RGPD s\'exercent auprès de ' + e(em.courriel || 'contact@elodiatech.fr') + '.')
+    + titre('Article 7 — Signature électronique')
+    + par('Le présent dossier est signé par voie électronique. Chaque signataire reçoit un lien personnel, consulte le document en PDF, saisit son nom et l\'approuve ; l\'horodatage et l\'empreinte '
+      + 'du document sont consignés dans un certificat de signature. Cette signature électronique a la même valeur que la signature manuscrite (art. 1366 et 1367 du Code civil).')
+    + '</body></html>';
+}
+
+/** Dossier contractuel unique, à faire signer une seule fois. */
+function genererDossierContractuel(requete) {
+  var projetId = String(requete.projetId || '');
+  var p = projetLigne_(projetId);
+  var ligne = ligneFact_(projetId, requete.devisId);
+  if (!ligne || ligne.type !== 'devis') throw new Error('Devis introuvable.');
+  var devis = factDepuisLigne_(ligne);
+  if (['refuse', 'expire'].indexOf(devis.statut) !== -1 || devisExpire_(devis)) throw new Error('Ce devis n\'est plus valable : émettez un nouveau devis.');
+  if (devis.contratSigneLe) throw new Error('Le dossier contractuel de ce devis est déjà signé.');
+  var em = emetteurFacture_();
+  var dossier = sousDossierCategorie(dossierDuProjet(projetId), 'Juridique');
+  var nom = 'Dossier contractuel — Devis ' + devis.numero + ' — ' + (p.nom || projetId);
+  var cible = creerGoogleDoc_(nom, htmlConditionsParticulieres_(p, em, devis), dossier.getId());
+  var doc = DocumentApp.openById(cible.id);
+  var corps = doc.getBody();
+  var parties = [idFichierDrive_(devis.docUrl), MODELES_TYPES.mandat_accompagnement.id, MODELES_TYPES.accord_confidentialite.id, MODELES_TYPES.mandat_administratif.id];
+  parties.forEach(function (id) {
+    if (!id) return;
+    corps.appendPageBreak();
+    ajouterCorps_(corps, id);
+  });
+  var accepte = 'par la signature du dossier contractuel';
+  remplacementsClient_(p).concat([
+    ['n° \\x{2026}+ du \\x{2026}/\\x{2026}/\\x{2026}+', 'n° ' + devis.numero + ' du ' + dateFr_(devis.dateDoc)],
+    ['Accepté le \\x{2026}/\\x{2026}/\\x{2026}+', 'Accepté ' + accepte],
+    ['accepté le \\x{2026}/\\x{2026}/\\x{2026}+', 'accepté ' + accepte]
+  ]).forEach(function (r) { if (r[1]) corps.replaceText(r[0], r[1]); });
+  doc.saveAndClose();
+
+  ecrireFact_(projetId, devis.id, { contratUrl: cible.url });
+  var docId = 'doc' + nouveauJeton().slice(0, 8);
+  ecrireLigne(ECRITURE.documents, [projetId, docId], {
+    nom: nom, cat: 'Juridique', type: 'gdoc', date: aujourdhui_(), auteur: 'ElodiaTech', url: cible.url, piece: ''
+  });
+  return {
+    facturation: donneesFacturation_([{ id: projetId }])[projetId],
+    document: { id: docId, nom: nom, cat: 'Juridique', type: 'gdoc', date: aujourdhui_(), auteur: 'ElodiaTech', url: cible.url, piece: '' }
+  };
+}
+
+/** Le dossier contractuel d'un devis est entièrement signé : le devis est accepté. */
+function contratSigne_(projetId, docId) {
+  lireOnglet('Facturation').forEach(function (r) {
+    if (String(r.projet_id) !== projetId || r.type !== 'devis' || idFichierDrive_(r.contrat_url) !== docId) return;
+    var champs = { contratSigneLe: aujourdhui_() };
+    if (['brouillon', 'envoye', 'expire'].indexOf(String(r.statut)) !== -1) champs.statut = 'accepte';
+    if (!r.accepte_le) champs.accepteLe = aujourdhui_();
+    ecrireFact_(projetId, String(r.id), champs);
+  });
+}
+
+/** Demande de règlement de l'acompte : ce n'est pas une facture. */
+function creerAppelAcompte(requete) {
+  var projetId = String(requete.projetId || '');
+  var p = projetLigne_(projetId);
+  var ligne = ligneFact_(projetId, requete.devisId);
+  if (!ligne || ligne.type !== 'devis') throw new Error('Devis introuvable.');
+  var devis = factDepuisLigne_(ligne);
+  if (devis.statut !== 'accepte') throw new Error('Le devis doit être accepté (dossier contractuel signé) avant la demande d\'acompte.');
+  var existants = lireOnglet('Facturation').filter(function (r) {
+    return String(r.projet_id) === projetId && String(r.devis_id) === devis.id && String(r.statut) !== 'annule' && String(r.statut) !== 'annulee'
+      && (r.type === 'appel' || (r.type === 'facture' && r.tranche === ECHEANCIER_[0].tranche));
+  });
+  if (existants.length) throw new Error('Une demande ou une facture d\'acompte existe déjà pour ce devis.');
+  var tranche = ECHEANCIER_[0];
+  var ht = arrondi_(devis.montantHt * tranche.part / 100);
+  var jour = aujourdhui_();
+  var numero = numeroSuivant_('appel');
+  var libelle = 'Demande de règlement — acompte ' + tranche.part + ' %';
+  var fact = { numero: numero, libelle: libelle, tranche: tranche.tranche, montantHt: ht, tauxTva: devis.tauxTva, dateDoc: jour, echeance: jour, appel: true };
+  var dossier = sousDossierCategorie(dossierDuProjet(projetId), 'Finances');
+  var doc = creerGoogleDoc_('Demande de règlement ' + numero + ' — ' + (p.nom || projetId), htmlFacture_(p, emetteurFacture_(), fact, devis, tranche, ht), dossier.getId());
+  ecrireFact_(projetId, 'fac' + nouveauJeton().slice(0, 8), {
+    type: 'appel', numero: numero, statut: 'emis', libelle: libelle, tranche: tranche.tranche, montantHt: ht, tauxTva: devis.tauxTva,
+    devisId: devis.id, dateDoc: jour, echeance: jour, docUrl: doc.url, creeLe: new Date().toISOString()
+  });
+  return donneesFacturation_([{ id: projetId }])[projetId];
+}
+
+/** Émet une facture d'une tranche ; `opts.payeLe` la crée acquittée (facture d'acompte à l'encaissement). */
+function emettreFacture_(projetId, p, devis, tranche, opts) {
+  opts = opts || {};
+  var premiere = ECHEANCIER_[0];
+  var acompteHt = arrondi_(devis.montantHt * premiere.part / 100);
+  var ht = tranche.tranche === premiere.tranche ? acompteHt : arrondi_(devis.montantHt - acompteHt);
+  var jour = aujourdhui_();
+  var numero = numeroSuivant_('facture');
+  var libelle = (tranche.tranche === premiere.tranche ? 'Facture d\'acompte' : 'Facture de solde') + ' — ' + tranche.part + ' %';
+  var fact = { numero: numero, libelle: libelle, tranche: tranche.tranche, montantHt: ht, tauxTva: devis.tauxTva, dateDoc: jour, echeance: jour,
+               payeLe: opts.payeLe || '', modePaiement: opts.modePaiement || '', motifSolde: opts.motifSolde || '' };
+  var dossier = sousDossierCategorie(dossierDuProjet(projetId), 'Finances');
+  var doc = creerGoogleDoc_('Facture ' + numero + ' — ' + (p.nom || projetId), htmlFacture_(p, emetteurFacture_(), fact, devis, tranche, acompteHt), dossier.getId());
+  ecrireFact_(projetId, 'fac' + nouveauJeton().slice(0, 8), {
+    type: 'facture', numero: numero, statut: opts.payeLe ? 'payee' : 'emise', libelle: libelle, tranche: tranche.tranche, montantHt: ht, tauxTva: devis.tauxTva,
+    devisId: devis.id, dateDoc: jour, echeance: jour, payeLe: opts.payeLe || '', modePaiement: opts.modePaiement || '', docUrl: doc.url, creeLe: new Date().toISOString()
+  });
+}
+
+/* --- Clôture de la mission --- */
+
+function ecrireProjet_(projetId, champs) {
+  var feuille = assurerOnglet_('Projets');
+  var v = feuille.getDataRange().getValues();
+  var h = v[0].map(String);
+  for (var l = 1; l < v.length; l++) {
+    if (String(v[l][h.indexOf('id')]) !== projetId) continue;
+    Object.keys(champs).forEach(function (k) {
+      var c = h.indexOf(k);
+      if (c >= 0) feuille.getRange(l + 1, c + 1).setValue(champs[k]);
+    });
+    return;
+  }
+  throw new Error('Projet introuvable.');
+}
+
+function htmlPvFinMission_(p, em, devis, livrables, jour) {
+  var e = echapperHtml_;
+  var police = 'font-family:Arial,sans-serif;';
+  var par = function (t) { return '<p style="' + police + 'font-size:10pt;line-height:1.4;text-align:justify;">' + t + '</p>'; };
+  var representant = [p.client_nom, p.client_fonction].filter(Boolean).join(', ');
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>'
+    + '<p style="' + police + 'font-size:18pt;font-weight:bold;color:' + COULEURS_PDS.titre + ';">PROCÈS-VERBAL DE FIN DE MISSION</p>'
+    + par('<strong>Client :</strong> ' + e(p.nom || '') + (representant ? ', représenté(e) par ' + e(representant) : '') + '<br><strong>Prestataire :</strong> '
+      + e(em.nomCommercial) + ' (' + e(em.denomination) + '), représentée par ' + e(em.representant))
+    + par('<strong>Mission :</strong> ' + (devis ? e(devis.libelle) + ' — devis n° ' + e(devis.numero) + ' du ' + dateFr_(devis.dateDoc) : '[devis à préciser]')
+      + (devis && devis.accepteLe ? ', accepté le ' + dateFr_(devis.accepteLe) : '') + '<br><strong>Date de fin de mission :</strong> ' + dateFr_(jour))
+    + par('<strong>Livrables remis</strong>')
+    + (livrables.length
+      ? '<ul>' + livrables.map(function (x) { return '<li style="' + police + 'font-size:10pt;">' + e(x) + '</li>'; }).join('') + '</ul>'
+      : par('[liste des livrables à compléter]'))
+    + par('ElodiaTech constate l\'achèvement de la mission. Le Client dispose de <strong>10 jours ouvrés</strong> à compter de la réception du présent procès-verbal pour formuler '
+      + 'des réserves écrites et motivées ; à défaut, la mission est réputée achevée et acceptée (conditions particulières, article 5).')
+    + par('L\'accès à l\'espace de suivi en ligne est fermé à la date de fin de mission. Sur demande dans les 30 jours, ElodiaTech remet au Client une copie des livrables payés et des pièces fournies. '
+      + 'Les obligations de confidentialité se poursuivent pendant la durée prévue à l\'accord de confidentialité.')
+    + par('Fait le ' + dateFr_(jour) + '.<br><br><strong>Pour le Client</strong> : ' + e(representant || '……………………') + '<br><br><strong>Pour ElodiaTech</strong> : ' + e(em.representant))
+    + '</body></html>';
+}
+
+/** Clôture : procès-verbal, accès client fermé. Sans `force`, refuse tant que le solde n'est pas payé. */
+function cloturerMission(requete) {
+  var projetId = String(requete.projetId || '');
+  var p = projetLigne_(projetId);
+  if (String(p.statut_mission || '') === 'terminee') throw new Error('La mission est déjà clôturée.');
+  var fact = donneesFacturation_([{ id: projetId }])[projetId];
+  var devis = fact.filter(function (d) { return d.type === 'devis' && d.statut === 'accepte'; }).slice(-1)[0] || null;
+  var solde = devis ? fact.filter(function (f) { return f.type === 'facture' && f.devisId === devis.id && f.tranche === ECHEANCIER_[1].tranche && f.statut !== 'annulee'; })[0] : null;
+  if (!requete.force) {
+    var manque = [];
+    if (!devis) manque.push('aucun devis accepté');
+    else if (!solde) manque.push('facture de solde non émise');
+    else if (solde.statut !== 'payee') manque.push('solde non encaissé');
+    if (manque.length) throw new Error('Clôture impossible : ' + manque.join(', ') + '. Confirmez la clôture forcée si vous le souhaitez.');
+  }
+  var titres = {};
+  lireOnglet('Catalogue').forEach(function (c) { titres[String(c.prestation_id)] = String(c.titre || ''); });
+  var livrables = lireOnglet('Prestations').filter(function (r) { return String(r.projet_id) === projetId && String(r.statut) === 'valide'; })
+    .map(function (r) { return titres[String(r.prestation_id)] || String(r.prestation_id); });
+  var jour = aujourdhui_();
+  var dossier = sousDossierCategorie(dossierDuProjet(projetId), 'Juridique');
+  var nom = 'Procès-verbal de fin de mission — ' + (p.nom || projetId);
+  var doc = creerGoogleDoc_(nom, htmlPvFinMission_(p, emetteurFacture_(), devis, livrables, jour), dossier.getId());
+  var docId = 'doc' + nouveauJeton().slice(0, 8);
+  ecrireLigne(ECRITURE.documents, [projetId, docId], { nom: nom, cat: 'Juridique', type: 'gdoc', date: jour, auteur: 'ElodiaTech', url: doc.url, piece: '' });
+  ecrireProjet_(projetId, { statut_mission: 'terminee', clos_le: jour, jeton: '' });
+  return { pv: { id: docId, nom: nom, url: doc.url, date: jour }, closLe: jour };
+}
+
+/** Réouverture : la mission repart ; un nouveau lien client doit être créé. */
+function rouvrirMission(requete) {
+  var projetId = String(requete.projetId || '');
+  projetLigne_(projetId);
+  ecrireProjet_(projetId, { statut_mission: '', clos_le: '' });
+  return { ok: true };
 }
 
 /* ==========================================================================

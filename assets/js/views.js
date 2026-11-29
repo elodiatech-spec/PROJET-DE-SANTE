@@ -700,32 +700,56 @@ function courrielRelance(f, niveau) {
   return lienGmail(p?.client?.email, `${p?.nom || ''} — ${niveau === 3 ? 'Mise en demeure' : 'Relance'} facture ${f.numero}`, corps);
 }
 
+/** Rappel d'un devis envoyé et non signé : il précise la date de fin de validité. */
+function courrielRelanceDevis(d, rang) {
+  const p = Store.projet();
+  const em = Store.emetteur();
+  const corps = `Madame, Monsieur,\n\n${rang === 1 ? 'Je reviens vers vous au sujet de' : 'Je me permets de vous rappeler'} notre proposition d'accompagnement (devis n° ${d.numero} du ${Dates.format(d.dateDoc)}, ${d.libelle}, ${eurosCts(d.montantHt)} HT).`
+    + `\n\nCette proposition est valable jusqu'au ${Dates.format(d.echeance)}. Le dossier contractuel se signe en ligne en quelques minutes ; la mission démarre dès réception de l'acompte de ${ECHEANCIER[0].part} %.`
+    + `\n\nJe reste à votre disposition pour en parler, par téléphone ou en visioconférence.\n\nCordialement,\n${em.representant || ''}\n${em.nomCommercial || em.denomination || ''}`;
+  return lienGmail(p?.client?.email, `${p?.nom || ''} — votre proposition d'accompagnement (devis ${d.numero})`, corps);
+}
+
+/** Étapes du parcours contractuel : devis, dossier signé, acompte, activation, solde, clôture. */
+function frisePhases() {
+  const ph = Store.phaseMission();
+  return `<div class="row-tight" style="flex-wrap:wrap;gap:6px;margin-bottom:var(--sp-4)">${ph.etapes.map((e, i) =>
+    badge(`${i + 1}. ${e.label}`, e.fait ? 'ok' : (ph.courante?.id === e.id ? 'warn' : 'neutre'), e.fait ? 'fa-solid fa-circle-check' : (ph.courante?.id === e.id ? 'fa-solid fa-arrow-right' : 'fa-regular fa-circle'))).join('')}</div>`;
+}
+
 function ligneDocFacturation(f) {
-  const st = STATUTS_FACTURATION[f.statut] || STATUTS_FACTURATION.brouillon;
+  const expire = Store.devisExpire(f);
+  const st = expire ? STATUTS_FACTURATION.expire : (STATUTS_FACTURATION[f.statut] || STATUTS_FACTURATION.brouillon);
   const retard = Store.factureEnRetard(f);
+  const rangRelance = Store.relanceDevisAFaire(f);
+  const nomType = { devis: 'Devis', appel: 'Demande de règlement', facture: 'Facture' }[f.type] || 'Document';
   const lien = urlSure(f.docUrl);
   const niveau = Store.niveauRelanceConseille(f);
   const dates = [
     f.type === 'devis' && f.dateDoc ? `émis le ${Dates.format(f.dateDoc)}` : '',
     f.type === 'devis' && f.echeance && ['brouillon', 'envoye'].includes(f.statut) ? `valable jusqu'au ${Dates.format(f.echeance)}` : '',
-    f.accepteLe ? `accepté le ${Dates.format(f.accepteLe)}` : '',
+    f.contratSigneLe ? `dossier contractuel signé le ${Dates.format(f.contratSigneLe)}` : '',
+    f.accepteLe && !f.contratSigneLe ? `accepté le ${Dates.format(f.accepteLe)}` : '',
+    f.remisLe ? `projet remis ou dossier déposé le ${Dates.format(f.remisLe)}` : '',
     f.arsValideLe ? `projet de santé validé par l'ARS le ${Dates.format(f.arsValideLe)}` : '',
+    f.type === 'appel' && f.dateDoc ? `demandée le ${Dates.format(f.dateDoc)}` : '',
     f.type === 'facture' && f.dateDoc ? `émise le ${Dates.format(f.dateDoc)}` : '',
     f.type === 'facture' && f.echeance && f.statut === 'emise' ? `échéance le ${Dates.format(f.echeance)}` : '',
-    f.payeLe ? `payée le ${Dates.format(f.payeLe)}${f.modePaiement ? ` (${f.modePaiement})` : ''}` : '',
+    f.payeLe ? `${f.type === 'appel' ? 'encaissée' : 'payée'} le ${Dates.format(f.payeLe)}${f.modePaiement ? ` (${f.modePaiement})` : ''}` : '',
   ].filter(Boolean).join(' · ');
-  const couleur = retard ? 'var(--danger-500)' : (['payee', 'accepte'].includes(f.statut) ? 'var(--ok-500)' : 'var(--border-strong)');
+  const couleur = retard ? 'var(--danger-500)' : (['payee', 'accepte', 'regle'].includes(f.statut) ? 'var(--ok-500)' : (rangRelance ? 'var(--warn-500)' : 'var(--border-strong)'));
   const relances = (f.relances || []).map((r) => `${NIVEAUX_RELANCE[r.niveau]?.label || 'Relance'} le ${Dates.format(r.date)}`).join(' · ');
   const aDesFactures = f.type === 'devis' && Store.facturation().some((x) => x.devisId === f.id && x.statut !== 'annulee');
 
   return `<div class="file-row" style="border-left:3px solid ${couleur};align-items:flex-start">
-      <div class="file-icon"><i class="fa-solid ${f.type === 'devis' ? 'fa-file-signature' : 'fa-file-invoice'}"></i></div>
+      <div class="file-icon"><i class="fa-solid ${{ devis: 'fa-file-signature', appel: 'fa-hand-holding-dollar' }[f.type] || 'fa-file-invoice'}"></i></div>
       <div class="grow" style="min-width:0">
-        <div class="text-sm fw-800">${esc(f.type === 'devis' ? 'Devis' : 'Facture')} ${esc(f.numero)} — ${esc(f.libelle)}</div>
+        <div class="text-sm fw-800">${esc(nomType)} ${esc(f.numero)} — ${esc(f.type === 'appel' ? `acompte ${ECHEANCIER[0].part} %` : f.libelle)}</div>
         <div class="text-xs text-muted">${esc(eurosCts(f.montantHt))} HT · TVA ${esc(String(f.tauxTva).replace('.', ','))} % ${esc(eurosCts(f.montantTva))} · <strong>${esc(eurosCts(f.montantTtc))} TTC</strong></div>
         <div class="row-tight" style="margin-top:6px">
           ${badge(st.label, st.couleur, st.icone)}
           ${retard ? badge(`Échue depuis ${-Dates.daysUntil(f.echeance)} j`, 'danger', 'fa-solid fa-clock') : ''}
+          ${rangRelance ? badge(rangRelance === 1 ? 'Premier rappel à faire' : 'Second rappel à faire', 'warn', 'fa-solid fa-bell') : ''}
           ${dates ? `<span class="text-xs text-muted">${esc(dates)}</span>` : ''}
         </div>
         ${relances ? `<p class="text-xs text-soft" style="margin-top:6px"><i class="fa-solid fa-bell"></i> ${esc(relances)}</p>` : ''}
@@ -733,17 +757,40 @@ function ligneDocFacturation(f) {
       </div>
       <div class="row-tight" style="flex-wrap:wrap;justify-content:flex-end">
         ${lien ? `<a class="btn btn--sm btn--ghost" href="${esc(lien)}" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-file-lines"></i> Ouvrir</a>` : ''}
-        ${f.type === 'devis' && f.statut === 'brouillon' ? `<button class="btn btn--sm" data-action="fact-statut" data-id="${esc(f.id)}" data-statut="envoye"><i class="fa-solid fa-paper-plane"></i> Marquer envoyé</button>` : ''}
-        ${f.type === 'devis' && ['brouillon', 'envoye'].includes(f.statut) ? `
-          <button class="btn btn--sm btn--primary" data-action="fact-statut" data-id="${esc(f.id)}" data-statut="accepte"><i class="fa-solid fa-circle-check"></i> Accepté</button>
+        ${f.type === 'devis' && urlSure(f.contratUrl) ? `<a class="btn btn--sm btn--ghost" href="${esc(urlSure(f.contratUrl))}" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-file-contract"></i> Dossier contractuel</a>` : ''}
+        ${f.type === 'devis' && f.statut === 'brouillon' && !expire ? `<button class="btn btn--sm" data-action="fact-statut" data-id="${esc(f.id)}" data-statut="envoye"><i class="fa-solid fa-paper-plane"></i> Marquer envoyé</button>` : ''}
+        ${f.type === 'devis' && ['brouillon', 'envoye'].includes(f.statut) && !expire ? `
+          <button class="btn btn--sm btn--primary" data-action="fact-contrat" data-id="${esc(f.id)}"><i class="fa-solid fa-file-contract"></i> ${f.contratUrl ? 'Régénérer le dossier à signer' : 'Dossier contractuel à signer'}</button>
           <button class="btn btn--sm btn--ghost" data-action="fact-statut" data-id="${esc(f.id)}" data-statut="refuse">Refusé</button>` : ''}
-        ${f.type === 'devis' && ['brouillon', 'refuse'].includes(f.statut) && !aDesFactures ? `<button class="btn btn--sm btn--ghost" data-action="fact-supprimer" data-id="${esc(f.id)}" title="Supprimer" aria-label="Supprimer"><i class="fa-solid fa-trash"></i></button>` : ''}
+        ${rangRelance ? `<a class="btn btn--sm" href="${esc(courrielRelanceDevis(f, rangRelance))}" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-envelope"></i> Rappel au client</a>
+          <button class="btn btn--sm btn--ghost" data-action="fact-relance" data-id="${esc(f.id)}" title="Consigner le rappel envoyé"><i class="fa-solid fa-bell"></i> Rappel envoyé</button>` : ''}
+        ${f.type === 'appel' && f.statut === 'emis' ? `<button class="btn btn--sm btn--primary" data-action="fact-encaisser" data-id="${esc(f.id)}"><i class="fa-solid fa-circle-check"></i> Acompte encaissé</button>` : ''}
+        ${f.type === 'devis' && (['brouillon', 'refuse', 'expire'].includes(f.statut) || expire) && !aDesFactures ? `<button class="btn btn--sm btn--ghost" data-action="fact-supprimer" data-id="${esc(f.id)}" title="Supprimer" aria-label="Supprimer"><i class="fa-solid fa-trash"></i></button>` : ''}
         ${f.type === 'facture' && f.statut === 'emise' ? `
           <button class="btn btn--sm btn--primary" data-action="fact-payer" data-id="${esc(f.id)}"><i class="fa-solid fa-circle-check"></i> Payée</button>
           ${retard ? `<a class="btn btn--sm" href="${esc(courrielRelance(f, niveau))}" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-envelope"></i> Relance : ${esc(NIVEAUX_RELANCE[niveau].label.toLowerCase())}</a>
             <button class="btn btn--sm btn--ghost" data-action="fact-relance" data-id="${esc(f.id)}" title="Consigner la relance envoyée"><i class="fa-solid fa-bell"></i> Relance envoyée</button>` : ''}
           <button class="btn btn--sm btn--ghost" data-action="fact-modifier" data-id="${esc(f.id)}" title="Échéance, notes" aria-label="Modifier"><i class="fa-solid fa-pen"></i></button>
           <button class="btn btn--sm btn--ghost" data-action="fact-annuler" data-id="${esc(f.id)}" title="Annuler la facture" aria-label="Annuler"><i class="fa-solid fa-ban"></i></button>` : ''}
+      </div>
+    </div>`;
+}
+
+/** Clôture : procès-verbal de fin de mission et fermeture de l'accès client. */
+function carteClotureMission() {
+  const p = Store.projet();
+  const ph = Store.phaseMission();
+  if (!p) return '';
+  const close = p.statutMission === 'terminee';
+  return `<div class="card">
+      <div class="card__head"><div>
+        <h3 class="card__title"><i class="fa-solid fa-flag-checkered"></i> Clôture de la mission</h3>
+        <p class="card__subtitle">${close
+          ? `Mission clôturée le ${esc(Dates.format(p.closLe))} : l'accès client est fermé. Le procès-verbal de fin de mission est dans Documents.`
+          : "La clôture crée le procès-verbal de fin de mission (réserves possibles sous 10 jours ouvrés) et ferme l'accès du client à son espace. Prévenez-le de télécharger ses documents avant."}</p>
+      </div>
+        ${close ? `<button class="btn btn--sm btn--ghost" data-action="mission-rouvrir"><i class="fa-solid fa-rotate-left"></i> Rouvrir</button>`
+          : `<button class="btn btn--sm ${ph.faits.solde ? 'btn--primary' : ''}" data-action="mission-cloturer"><i class="fa-solid fa-flag-checkered"></i> Clôturer la mission</button>`}
       </div>
     </div>`;
 }
@@ -763,16 +810,19 @@ function carteFacturation() {
   return `<div class="card">
       <div class="card__head"><div>
         <h3 class="card__title"><i class="fa-solid fa-file-invoice-dollar"></i> Devis, factures et règlements</h3>
-        <p class="card__subtitle">Règlement de toutes les formules : <strong>${ECHEANCIER[0].part} % ${esc(ECHEANCIER[0].court)}</strong>, <strong>${ECHEANCIER[1].part} % ${esc(ECHEANCIER[1].court)}</strong>.
+        <p class="card__subtitle">Règlement de toutes les formules : <strong>${ECHEANCIER[0].part} % ${esc(ECHEANCIER[0].court)}</strong>, <strong>${ECHEANCIER[1].part} % ${esc(ECHEANCIER[1].court)}</strong>, au plus tard ${DELAI_SOLDE_MOIS} mois après la remise du projet ou le dépôt du dossier.
+          Devis valable ${VALIDITE_DEVIS_JOURS} jours ; l'acompte se demande, sa facture est émise à l'encaissement.
           Les documents sont créés dans le Drive du client (« 04 — Finances ») ; vous les envoyez vous-même.</p>
       </div>
-        ${devis ? '' : `<button class="btn btn--primary btn--sm" data-action="fact-devis"><i class="fa-solid fa-plus"></i> Préparer le devis</button>`}
+        ${devis ? '' : `<button class="btn btn--primary btn--sm" data-action="fact-devis"><i class="fa-solid fa-plus"></i> ${docs.some((d) => d.type === 'devis') ? 'Nouveau devis' : 'Préparer le devis'}</button>`}
       </div>
+      ${frisePhases()}
       <div class="grid grid-4" style="margin-bottom:var(--sp-4)">${kpi.map((k) => `
         <div class="card card--flat"><div class="text-xs text-muted">${esc(k.l)}</div>
           <strong class="${k.v && k.c ? `text-${k.c}` : ''}" style="font-size:1.3rem">${esc(eurosCts(k.v))}</strong></div>`).join('')}</div>
       ${devis ? `
         <div class="stack-xs">${docs.filter((d) => d.type === 'devis').map(ligneDocFacturation).join('')}</div>
+        ${docs.some((d) => d.type === 'appel') ? `<div class="stack-xs" style="margin-top:8px">${docs.filter((d) => d.type === 'appel').map(ligneDocFacturation).join('')}</div>` : ''}
         <h4 class="text-sm fw-800" style="margin:var(--sp-4) 0 var(--sp-2)">Échéancier du contrat</h4>
         <div class="table-wrap"><table class="table">
           <thead><tr><th>Tranche</th><th>Part</th><th>HT</th><th>TTC</th><th>État</th><th></th></tr></thead>
@@ -783,15 +833,21 @@ function carteFacturation() {
               <td class="table__strong">${esc(tr.libelle)}</td>
               <td>${tr.part} %</td><td class="mono">${esc(eurosCts(tr.montantHt))}</td><td class="mono">${esc(eurosCts(tr.montantTtc))}</td>
               <td>${f ? `${badge(st.label, st.couleur, st.icone)} <span class="text-xs text-muted">${esc(f.numero)}</span>`
+                : (tr.appel ? `${badge('Demande envoyée', 'warn', 'fa-solid fa-hourglass-half')} <span class="text-xs text-muted">${esc(tr.appel.numero)}</span>`
                 : (tr.aEmettre ? badge('À émettre', 'warn', 'fa-solid fa-bell')
-                  : badge(devis.statut === 'accepte' ? "En attente de la validation par l'ARS" : "En attente de l'acceptation du devis", 'neutre', 'fa-solid fa-hourglass-half'))}</td>
+                  : badge(devis.statut !== 'accepte' ? 'En attente de la signature du dossier contractuel'
+                    : (tr.exigible ? `Exigible le ${Dates.format(tr.exigible)}` : "En attente de la validation ARS ou de la remise du projet"), 'neutre', 'fa-solid fa-hourglass-half')))}</td>
               <td class="text-right">
-                ${tr.aEmettre ? `<button class="btn btn--sm btn--primary" data-action="fact-facturer" data-devis="${esc(devis.id)}" data-tranche="${esc(tr.tranche)}"><i class="fa-solid fa-file-invoice"></i> Émettre la facture</button>` : ''}
-                ${tr.tranche === 'validation_ars' && devis.statut === 'accepte' && !f ? `<button class="btn btn--sm" data-action="fact-ars" data-id="${esc(devis.id)}"><i class="fa-solid fa-landmark"></i> ${devis.arsValideLe ? 'Modifier la date' : "L'ARS a validé"}</button>` : ''}
+                ${tr.aEmettre && tr.tranche === ECHEANCIER[0].tranche ? `<button class="btn btn--sm btn--primary" data-action="fact-appel" data-id="${esc(devis.id)}"><i class="fa-solid fa-hand-holding-dollar"></i> Demander l'acompte</button>` : ''}
+                ${tr.aEmettre && tr.tranche !== ECHEANCIER[0].tranche ? `<button class="btn btn--sm btn--primary" data-action="fact-facturer" data-devis="${esc(devis.id)}" data-tranche="${esc(tr.tranche)}"><i class="fa-solid fa-file-invoice"></i> Émettre la facture</button>` : ''}
+                ${tr.tranche === 'validation_ars' && devis.statut === 'accepte' && !f ? `
+                  <button class="btn btn--sm" data-action="fact-remis" data-id="${esc(devis.id)}"><i class="fa-solid fa-box-archive"></i> ${devis.remisLe ? 'Date de remise' : 'Projet remis ou déposé'}</button>
+                  <button class="btn btn--sm" data-action="fact-ars" data-id="${esc(devis.id)}"><i class="fa-solid fa-landmark"></i> ${devis.arsValideLe ? 'Modifier la date' : "L'ARS a validé"}</button>` : ''}
               </td></tr>`;
           }).join('')}</tbody></table></div>` : empty('Aucun devis pour ce client',
             `Le devis reprend votre devis type de la formule ${formule ? `${formule.code} — ${formule.nom} (${euros(formule.prixHT)} HT)` : ''}, avec l'échéancier ${ECHEANCIER[0].part} % / ${ECHEANCIER[1].part} %.`, 'fa-solid fa-file-signature')}
     </div>
+    ${carteClotureMission()}
     ${docs.some((d) => d.type === 'facture') ? `<div class="card">
       <div class="card__head"><div>
         <h3 class="card__title"><i class="fa-solid fa-file-invoice"></i> Factures</h3>
