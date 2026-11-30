@@ -1142,8 +1142,14 @@ const App = {
         toast(`Jalon non atteint : « ${manquants.map((m) => m.titre).join(' », « ')} ». Validez-le, ou passez-le « Non nécessaire ».`, 'warn');
         return;
       }
+      const presta = Store.prestations().find((x) => x.id === el.dataset.id);
+      if (el.value === 'a_valider' && presta?.cloture !== 'client') {
+        el.value = presta?.etat.statut || 'en_cours';
+        toast("Cette étape ne se valide pas par le client : marquez-la terminée quand elle l'est.", 'warn');
+        return;
+      }
       Store.majPrestation(el.dataset.id, { statut: el.value });
-      toast(`Statut mis à jour : ${STATUTS[el.value].label}.`, 'ok');
+      toast(`Statut mis à jour : ${libelleStatut(el.value, presta)}.`, 'ok');
     },
 
     'valider-prestation'(el) {
@@ -1174,7 +1180,8 @@ const App = {
               <p class="text-xs text-muted" style="margin-top:8px">La note de suivi indique l'étape en cours.</p>
             </div>` : ''}
           <div class="grid grid-2" style="margin-top:16px">
-            <div><span class="text-xs text-muted">Statut</span><br>${badgeStatut(p.etat.statut)}</div>
+            <div><span class="text-xs text-muted">Statut</span><br>${badgeStatut(p.etat.statut, p)}</div>
+            <div><span class="text-xs text-muted">Se termine par</span><br>${badge(MODES_CLOTURE[p.cloture].label, 'neutre', MODES_CLOTURE[p.cloture].icone)}</div>
             <div><span class="text-xs text-muted">Charge indicative</span><br><strong class="text-sm">${p.jours} jours</strong></div>
             <div><span class="text-xs text-muted">Intervenant</span><br><strong class="text-sm">${esc({ expert: 'ElodiaTech', client: 'Le client', mixte: 'Co-construction' }[p.acteur])}</strong></div>
             <div><span class="text-xs text-muted">Dernière mise à jour</span><br><strong class="text-sm">${esc(Dates.format(p.etat.majLe))}</strong></div>

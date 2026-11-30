@@ -49,9 +49,9 @@ function badge(label, couleur, icone) {
   return `<span class="badge badge--${esc(couleur || 'neutre')}">${icone ? `<i class="${esc(icone)}"></i>` : ''}${esc(label)}</span>`;
 }
 
-function badgeStatut(idStatut) {
+function badgeStatut(idStatut, presta) {
   const s = STATUTS[idStatut] || STATUTS.a_faire;
-  return badge(s.label, s.couleur, s.icone);
+  return badge(libelleStatut(idStatut, presta), s.couleur, s.icone);
 }
 
 function progressBar(pct, taille) {
@@ -303,6 +303,54 @@ function selecteurOffre(projet, options = {}) {
 }
 
 /* --------------------------------------------------------------------------
+   Fragment : actions du tableau de bord — même source que la cloche
+   -------------------------------------------------------------------------- */
+function carteActions(expert) {
+  const ordre = { danger: 0, warn: 1, info: 2, ok: 3 };
+  // Agenda et comptes rendus restent dans la cloche : ce ne sont pas des actions.
+  const items = Store.notifications().filter((n) => !['reunions', 'planning', 'comptes-rendus'].includes(n.route)).sort((a, b) => (ordre[a.ton] ?? 3) - (ordre[b.ton] ?? 3));
+  const echeances = expert ? Store.echeancesExpert() : [];
+  const att = expert ? Store.attentesClient() : null;
+  const nbAtt = att ? att.validations.length + att.signatures.length + att.pieces.length : 0;
+  const couleur = { danger: 'var(--danger-500)', warn: 'var(--warn-500)', info: 'var(--brand-500)', ok: 'var(--ok-500)' };
+  const ligne = (n) => `
+      <div class="file-row">
+        <div class="file-icon" style="color:${couleur[n.ton] || 'var(--text-muted)'}"><i class="${esc(n.icone)}"></i></div>
+        <div class="grow" style="min-width:0">
+          <div class="text-sm fw-800">${esc(n.titre)}</div>
+          ${n.texte ? `<div class="text-xs text-muted truncate">${esc(n.texte)}</div>` : ''}
+        </div>
+        <button class="btn btn--sm" data-action="aller" data-route="${esc(n.route)}">${expert ? 'Traiter' : 'Ouvrir'}</button>
+      </div>`;
+  const ligneEcheance = (p) => `
+      <div class="file-row">
+        <div class="file-icon" style="color:var(--brand-500)"><i class="fa-solid fa-calendar-day"></i></div>
+        <div class="grow" style="min-width:0">
+          <div class="text-sm fw-800">${esc(p.titre)}</div>
+          <div class="text-xs text-muted">Échéance ${esc(Dates.format(p.etat.echeance))} · ${esc(LOTS[p.lot].nom)} · ${esc(MODES_CLOTURE[p.cloture].label)}</div>
+        </div>
+        ${badge(libelleStatut(p.etat.statut, p), STATUTS[p.etat.statut]?.couleur || 'neutre')}
+      </div>`;
+  const vide = !items.length && !echeances.length;
+  return `<div class="card">
+      <div class="card__head">
+        <div>
+          <h3 class="card__title"><i class="fa-solid fa-bolt"></i> ${expert ? 'Actions à conduire' : 'Vos actions'}</h3>
+          <p class="card__subtitle">${expert
+            ? "Ce qu'ElodiaTech doit faire maintenant : alertes, relances, facturation, puis les étapes dont l'échéance tombe dans les 15 jours."
+            : 'Ce qui vous attend : livrables à valider, documents à signer, pièces et informations à transmettre.'}</p>
+        </div>
+        ${expert && nbAtt ? `<button class="btn btn--sm btn--ghost" data-action="aller" data-route="feuille-route" title="Validations, signatures et pièces attendues du client">
+            <i class="fa-solid fa-user-clock"></i> En attente du client : ${nbAtt}</button>` : ''}
+      </div>
+      ${vide ? empty('Rien à traiter', expert ? 'Aucune alerte et aucune échéance dans les 15 jours.' : 'Aucune action ne vous attend pour le moment.', 'fa-solid fa-mug-hot')
+        : `<div class="stack-sm">${items.map(ligne).join('')}${echeances.length ? `
+          ${items.length ? '<div class="text-xs text-muted fw-800" style="margin-top:6px">ÉCHÉANCES À 15 JOURS</div>' : ''}
+          ${echeances.slice(0, 6).map(ligneEcheance).join('')}` : ''}</div>`}
+    </div>`;
+}
+
+/* --------------------------------------------------------------------------
    Fragment : carte d'une prestation
    -------------------------------------------------------------------------- */
 function cartePrestation(p, index) {
@@ -313,11 +361,13 @@ function cartePrestation(p, index) {
 
   const acteur = { expert: 'ElodiaTech', client: 'Vous', mixte: 'Co-construction' }[p.acteur] || '';
 
-  const controle = expert
+  const mode = MODES_CLOTURE[p.cloture || modeCloture(p)];
+  const libelle = libelleStatut(p.etat.statut, p);
+  const controle = expert && !p.etat.auto
     ? `<select class="input" style="min-width:180px" data-action="changer-statut" data-id="${esc(p.id)}" aria-label="Statut de la prestation ${esc(p.titre)}">
-         ${Object.values(STATUTS).map((s) => `<option value="${s.id}" ${s.id === p.etat.statut ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}
+         ${statutsPossibles(p).map((s) => `<option value="${s.id}" ${s.id === p.etat.statut ? 'selected' : ''}>${esc(libelleStatut(s.id, p))}</option>`).join('')}
        </select>`
-    : badgeStatut(p.etat.statut);
+    : badge(libelle, st.couleur, st.icone);
 
   const actionClient = (!expert && p.etat.statut === 'a_valider')
     ? `<button class="btn btn--ok btn--sm" data-action="valider-prestation" data-id="${esc(p.id)}">
@@ -340,11 +390,13 @@ function cartePrestation(p, index) {
         <div class="presta__meta">
           <span><i class="fa-solid fa-file-lines"></i> ${esc(p.livrable)}</span>
           <span><i class="fa-solid fa-user"></i> ${esc(acteur)}</span>
+          <span title="${esc(mode.aide)}"><i class="${esc(mode.icone)}"></i> ${esc(mode.label)}</span>
           <span class="${retard ? 'text-danger fw-800' : ''}">
             <i class="fa-solid fa-calendar-day"></i>
             ${esc(Dates.format(p.etat.echeance))}${retard ? ` · en retard de ${Math.abs(jours)} j` : ''}
           </span>
-          ${p.etat.dateRealisation ? `<span class="text-ok"><i class="fa-solid fa-calendar-check"></i> Réalisée le ${esc(Dates.format(p.etat.dateRealisation))}</span>` : ''}
+          ${p.etat.dateRealisation ? `<span class="text-ok"><i class="fa-solid fa-calendar-check"></i> ${esc(libelle)} le ${esc(Dates.format(p.etat.dateRealisation))}</span>` : ''}
+          ${p.etat.auto ? `<span class="text-ok"><i class="fa-solid fa-wand-magic-sparkles"></i> Automatique : ${esc(p.etat.auto)}</span>` : ''}
           ${p.etat.note ? `<span><i class="fa-solid fa-note-sticky"></i> ${esc(p.etat.note)}</span>` : ''}
         </div>
         ${manquants.length ? `<p class="presta__prerequis text-xs">
@@ -1628,7 +1680,7 @@ const Views = {
           <div class="hero__stat">
             <span class="hero__stat-label">Avancement</span>
             <span class="hero__stat-value">${pct} %</span>
-            <span class="text-xs" style="opacity:.8">${validees} / ${prestations.length} prestations validées</span>
+            <span class="text-xs" style="opacity:.8">${validees} / ${prestations.length} prestations terminées</span>
           </div>
         </div>
       </div>
@@ -1648,7 +1700,7 @@ const Views = {
         <div class="card card--interactive" data-action="aller" data-route="feuille-route">
           <div class="kpi">
             <div class="kpi__head">
-              <span class="kpi__label">Prestations validées</span>
+              <span class="kpi__label">Prestations terminées</span>
               <i class="fa-solid fa-circle-check kpi__icon text-ok"></i>
             </div>
             <span class="kpi__value">${validees} / ${prestations.length}</span>
@@ -1707,40 +1759,7 @@ const Views = {
         </div>
       </div>` : ''}
 
-      <div class="card">
-        <div class="card__head">
-          <div>
-            <h3 class="card__title"><i class="fa-solid fa-bolt"></i> ${expert ? 'Actions à conduire' : 'Vos actions'}</h3>
-            <p class="card__subtitle">${expert
-              ? 'Livrables déposés en attente de retour du client et points bloquants.'
-              : 'Éléments produits par ElodiaTech qui attendent votre validation.'}</p>
-          </div>
-        </div>
-        ${(aValider.length || sigs.length) ? `
-          <div class="stack-sm">
-            ${aValider.map((p) => `
-              <div class="file-row">
-                <div class="file-icon" style="color:var(--warn-500)"><i class="fa-solid fa-hourglass-half"></i></div>
-                <div class="grow">
-                  <div class="text-sm fw-800">${esc(p.titre)}</div>
-                  <div class="text-xs text-muted">${esc(p.livrable)} · ${esc(LOTS[p.lot].nom)}</div>
-                </div>
-                ${Store.estExpert()
-                  ? badge('En attente client', 'warn')
-                  : `<button class="btn btn--ok btn--sm" data-action="valider-prestation" data-id="${esc(p.id)}"><i class="fa-solid fa-check"></i> Valider</button>`}
-              </div>`).join('')}
-            ${sigs.map((s) => `
-              <div class="file-row">
-                <div class="file-icon" style="color:var(--purple-500)"><i class="fa-solid fa-file-signature"></i></div>
-                <div class="grow">
-                  <div class="text-sm fw-800">${esc(s.titre)}</div>
-                  <div class="text-xs text-muted">Signature électronique requise</div>
-                </div>
-                <button class="btn btn--sm" data-action="aller" data-route="signatures">Ouvrir</button>
-              </div>`).join('')}
-          </div>`
-          : empty('Rien à traiter', 'Aucune action ne vous attend pour le moment.', 'fa-solid fa-mug-hot')}
-      </div>
+      ${carteActions(expert)}
 
       <div class="card">
         <div class="card__head">
@@ -1807,7 +1826,7 @@ const Views = {
               <div style="font-size:1.8rem;font-weight:900;line-height:1.1">${pct} %</div>
             </div>
             <div class="text-xs text-muted text-center">
-              ${Store.prestations().filter((p) => p.etat.statut === 'valide').length} prestations validées
+              ${Store.prestations().filter((p) => p.etat.statut === 'valide').length} prestations terminées
               sur ${Store.prestations().length} · démarrage ${esc(Dates.format(projet.dateDebut))}
             </div>
           </div>
@@ -1824,7 +1843,7 @@ const Views = {
               <div class="progress progress--sm">
                 <div class="progress__fill" style="width:${l.pct}%;background:${esc(l.couleur)}"></div>
               </div>
-              <div class="text-xs text-muted" style="margin-top:5px">${l.valides}/${l.total} validées</div>
+              <div class="text-xs text-muted" style="margin-top:5px">${l.valides}/${l.total} terminées</div>
             </button>`).join('')}
         </div>
 
@@ -1858,7 +1877,7 @@ const Views = {
             </div>
             <div class="grow">
               <div class="lot-header__name">${esc(lot.nom)}</div>
-              <div class="lot-header__meta">${info.valides} / ${info.total} prestations validées · ${info.pct} %</div>
+              <div class="lot-header__meta">${info.valides} / ${info.total} prestations terminées · ${info.pct} %</div>
             </div>
             <div style="width:120px">${progressBar(info.pct)}</div>
           </summary>
