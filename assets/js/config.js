@@ -544,6 +544,8 @@ const ALIAS_MODULES = { planning: 'reunions', 'comptes-rendus': 'reunions', atel
  * s'affichent en onglets. `onglet` est le libellé de l'onglet.
  */
 const MODULES = [
+  // Console d'accueil de l'expert : tout le portefeuille, sans ouvrir chaque dossier.
+  { id: 'accueil',      pole: 'pilotage',  label: 'Accueil — tous les clients', icone: 'fa-solid fa-house', formules: null, roles: ['expert'] },
   { id: 'dashboard',    pole: 'pilotage',  label: 'Tableau de bord',         icone: 'fa-solid fa-chart-pie',            formules: null },
   { id: 'feuille-route',pole: 'pilotage',  label: 'Feuille de route',        icone: 'fa-solid fa-list-check',           formules: null },
   { id: 'questionnaire',pole: 'pilotage',  label: 'Informations du projet',  icone: 'fa-solid fa-clipboard-list',       formules: null },
@@ -593,6 +595,7 @@ const GROUPES_MENU = [
 
 /** Rubriques du menu : une entrée = une ou plusieurs pages en onglets. */
 const RUBRIQUES = [
+  { id: 'accueil',   groupe: 'pilotage',   label: 'Accueil',                  icone: 'fa-solid fa-house',            pages: ['accueil'] },
   { id: 'tableau',   groupe: 'pilotage',   label: 'Tableau de bord',          icone: 'fa-solid fa-chart-pie',        pages: ['dashboard'] },
   { id: 'feuille',   groupe: 'pilotage',   label: 'Feuille de route',         icone: 'fa-solid fa-list-check',       pages: ['feuille-route'] },
   { id: 'infos',     groupe: 'pilotage',   label: 'Informations du projet',   icone: 'fa-solid fa-clipboard-list',   pages: ['questionnaire'] },
@@ -1140,6 +1143,27 @@ const FAQ = [
 ];
 
 /** Catégories de documents de l’espace Documents. */
+/**
+ * Kit de bienvenue : livret d'accueil de chaque formule (Google Slides partagé
+ * en lecture seule, sans téléchargement ni impression). Repris dans le
+ * courriel d'invitation du client.
+ */
+const LIVRETS_ACCUEIL = {
+  F1: 'https://docs.google.com/presentation/d/1Zc9zUtXYl-6BbK4ipDbT4G445TCfHl7YH6q67GTwE2s/view',
+  F2: 'https://docs.google.com/presentation/d/17vm0NLyIvt9WG0D9gzWWPOuoaHgiks0dXhXmlzuGg3g/view',
+  F3: 'https://docs.google.com/presentation/d/1gz0X-jHMFGicCDy2PCvl90MNXlzH-Jkso6umo6jMQ6M/view',
+};
+
+/** Contenu de chaque formule, tel qu'annoncé dans le courriel de bienvenue (modèles Google Docs du kit). */
+const CONTENU_FORMULES = {
+  F1: "Votre formule comprend le cadrage du projet et la construction complète de votre projet de santé, jusqu'au document finalisé, prêt à être transmis à l'ARS. La structuration juridique, le dépôt du dossier et les demandes de financement restent à votre charge.",
+  F2: "Votre formule comprend le projet de santé, la structuration juridique et le dossier ARS, les financements (ACI ou accord national, aides de l'ARS, label France Santé selon les critères), les conventions avec vos partenaires et le choix de vos prestataires et outils.",
+  F3: "Votre formule couvre l'ensemble du parcours : projet de santé, structuration juridique et dossier ARS, financements, conventions et partenariats, prestataires et outils, identité visuelle et site internet, puis l'accompagnement au déploiement et la coordination jusqu'à l'ouverture.",
+};
+
+/** Client invité qui n'a pas ouvert son espace après ce délai : à relancer. */
+const DELAI_RELANCE_INVITATION_JOURS = 7;
+
 const CATEGORIES_DOC = ['Projet', 'Juridique', 'ARS', 'Finances', 'Immobilier', 'Équipe', 'Partenariats', 'Identité'];
 
 /**

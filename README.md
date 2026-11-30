@@ -561,3 +561,10 @@ Onglet de « Documents & signatures », réservé à l'expert. Règlement commun
 - Un chapitre validé dans Rédaction termine ses volets ; le document final est soumis au porteur de projet, qui le valide.
 - Tableau de bord : « Actions à conduire » (expert) et « Vos actions » (client) lisent la même source que la cloche ; l'expert voit ses alertes, relances, facturation et échéances à 15 jours, plus un compteur « En attente du client ».
 - Test : `tests/clotures-logique.mjs`.
+
+## Console d'accueil et invitation du client (30 novembre 2026)
+
+- **Console d'accueil** (`accueil`, réservée à l'expert, page d'arrivée après connexion) : tous les clients sur une page, en trois colonnes — retards (échéances dépassées, envois et signatures à relancer, invitations sans suite), validations en attente du client (livrables, signatures, pièces, informations du projet, invitations à envoyer), facturation (impayés échus ou non, acomptes non réglés, devis à relancer, factures à émettre) — puis un tableau des clients classés par urgence. « Traiter » ouvre le dossier à la bonne page (`Store.portefeuille`).
+- **Inviter le client** : lien personnel, courriel de bienvenue repris des modèles du kit (livret d'accueil de la formule, suivi en ligne, prochaines étapes, règlement), ouvert dans Gmail, la messagerie ou WhatsApp ; rien ne part tout seul. La date et le moyen sont consignés (`invite_le`, `invite_canal`). Avant l'activation (dossier contractuel signé et acompte encaissé), le courriel se limite à l'ouverture de l'espace. La facture d'acompte acquittée est à joindre.
+- **Suivi de l'accès** : le script note la première et la dernière ouverture de l'espace par lien client (`premiere_connexion`, `derniere_connexion`, une écriture par jour au plus). Sans ouverture 7 jours après l'invitation, la console propose de relancer. Une mission clôturée ferme l'accès et ne peut pas être invitée.
+- Test : `tests/accueil-invitation.mjs`.

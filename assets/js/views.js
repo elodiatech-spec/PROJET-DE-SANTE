@@ -320,7 +320,9 @@ function carteActions(expert) {
           <div class="text-sm fw-800">${esc(n.titre)}</div>
           ${n.texte ? `<div class="text-xs text-muted truncate">${esc(n.texte)}</div>` : ''}
         </div>
-        <button class="btn btn--sm" data-action="aller" data-route="${esc(n.route)}">${expert ? 'Traiter' : 'Ouvrir'}</button>
+        ${n.action
+          ? `<button class="btn btn--sm btn--primary" data-action="${esc(n.action)}" data-id="${esc(Store.state.projetActifId)}">${esc(n.bouton || 'Traiter')}</button>`
+          : `<button class="btn btn--sm" data-action="aller" data-route="${esc(n.route)}">${expert ? 'Traiter' : 'Ouvrir'}</button>`}
       </div>`;
   const ligneEcheance = (p) => `
       <div class="file-row">
@@ -3107,6 +3109,126 @@ const Views = {
     </section>`;
   },
 
+  /* ====================== CONSOLE D'ACCUEIL (expert) ====================== */
+  accueil() {
+    const lignes = Store.portefeuille();
+    const actifs = lignes.filter((l) => !l.close);
+    const tous = (cle) => lignes.flatMap((l) => l[cle].map((x) => ({ ...x, l })));
+    const retards = tous('retards');
+    const attentes = tous('attentes');
+    const ordreF = { danger: 0, warn: 1, info: 2 };
+    const factures = tous('factures').sort((a, b) => (ordreF[a.ton] ?? 3) - (ordreF[b.ton] ?? 3));
+    const impaye = lignes.reduce((t, l) => t + l.impaye, 0);
+    const echu = lignes.reduce((t, l) => t + l.enRetardMontant, 0);
+    const acces = actifs.filter((l) => ['a_inviter', 'a_relancer'].includes(l.acces?.etat) && (l.acces.pret || l.acces.etat === 'a_relancer'));
+    const nbClients = (liste) => new Set(liste.map((x) => x.l.projet.id)).size;
+    const couleur = { danger: 'var(--danger-500)', warn: 'var(--warn-500)', info: 'var(--brand-500)', ok: 'var(--ok-500)' };
+
+    const ligne = (x, ton, icone) => `
+      <div class="file-row">
+        <div class="file-icon" style="color:${couleur[x.ton || ton]}"><i class="${icone}"></i></div>
+        <div class="grow" style="min-width:0">
+          <div class="text-xs fw-800" style="color:var(--brand-600)">${esc(x.l.projet.nom)}</div>
+          <div class="text-sm fw-800 truncate">${esc(x.titre)}</div>
+          ${x.texte ? `<div class="text-xs text-muted truncate">${esc(x.texte)}</div>` : ''}
+        </div>
+        ${x.action
+          ? `<button class="btn btn--sm btn--primary" data-action="${esc(x.action)}" data-id="${esc(x.l.projet.id)}">${esc(x.bouton || 'Traiter')}</button>`
+          : `<button class="btn btn--sm" data-action="traiter-client" data-id="${esc(x.l.projet.id)}" data-route="${esc(x.route)}">Traiter</button>`}
+      </div>`;
+    const colonne = (titre, icone, sous, liste, ton, iconeLigne, vide) => `
+      <div class="card">
+        <div class="card__head"><div>
+          <h3 class="card__title"><i class="${icone}"></i> ${titre} ${liste.length ? badge(String(liste.length), ton) : ''}</h3>
+          <p class="card__subtitle">${sous}</p>
+        </div></div>
+        ${liste.length
+          ? `<div class="stack-sm">${liste.slice(0, 8).map((x) => ligne(x, ton, iconeLigne)).join('')}</div>
+             ${liste.length > 8 ? `<p class="text-xs text-muted" style="margin-top:8px">… et ${liste.length - 8} autre(s) : voir le tableau des clients ci-dessous.</p>` : ''}`
+          : empty('Rien à signaler', vide, 'fa-solid fa-mug-hot')}
+      </div>`;
+
+    const kpi = (label, valeur, hint, ton) => `
+      <div class="card card--flat"><div class="kpi">
+        <span class="kpi__label">${label}</span>
+        <span class="kpi__value ${ton ? 'text-' + ton : ''}">${valeur}</span>
+        <span class="kpi__hint text-muted">${hint}</span>
+      </div></div>`;
+
+    const tri = [...lignes].sort((a, b) => (a.close - b.close) || (b.poids - a.poids) || a.projet.nom.localeCompare(b.projet.nom));
+
+    return `
+    <section class="view stack">
+      <div class="card">
+        <div class="card__head">
+          <div>
+            <h2 class="card__title"><i class="fa-solid fa-house"></i> Console d'accueil</h2>
+            <p class="card__subtitle">Tous vos clients d'un coup d'œil : ${actifs.length} mission${actifs.length > 1 ? 's' : ''} en cours${lignes.length > actifs.length ? `, ${lignes.length - actifs.length} clôturée${lignes.length - actifs.length > 1 ? 's' : ''}` : ''}. « Traiter » ouvre le dossier à la bonne page.</p>
+          </div>
+          <div class="row-tight">
+            <button class="btn btn--sm" data-action="aller" data-route="planning"><i class="fa-solid fa-calendar-days"></i> Planning général</button>
+            <button class="btn btn--sm" data-action="aller" data-route="admin-projets"><i class="fa-solid fa-address-card"></i> Fiches clients</button>
+          </div>
+        </div>
+        <div class="grid grid-4">
+          ${kpi('Retards et relances', retards.length, retards.length ? `${nbClients(retards)} client(s) concerné(s)` : 'Aucun retard', retards.length ? 'danger' : '')}
+          ${kpi('En attente du client', attentes.length, attentes.length ? `${nbClients(attentes)} client(s) : validations, signatures, pièces` : 'Rien en attente', attentes.length ? 'warn' : '')}
+          ${kpi('Factures impayées', esc(eurosCts(impaye)), echu ? `dont ${esc(eurosCts(echu))} échus` : 'Aucune échéance dépassée', echu ? 'danger' : (impaye ? 'warn' : ''))}
+          ${kpi('Accès client', acces.length, acces.length ? 'à inviter ou à relancer' : 'Tous les clients actifs sont invités', acces.length ? 'warn' : '')}
+        </div>
+      </div>
+
+      <div class="grid grid-3">
+        ${colonne('Retards', 'fa-solid fa-triangle-exclamation', 'Échéances dépassées, envois et signatures à relancer, invitations restées sans suite.', retards, 'danger', 'fa-solid fa-clock', 'Aucun retard dans le portefeuille.')}
+        ${colonne('Validations en attente', 'fa-solid fa-user-clock', 'Ce que les clients doivent valider, signer ou fournir, et les invitations à envoyer.', attentes, 'warn', 'fa-solid fa-hourglass-half', 'Aucun client ne vous fait attendre.')}
+        ${colonne('Facturation', 'fa-solid fa-file-invoice-dollar', "Factures impayées, acomptes non réglés, relances de devis et factures à émettre.", factures, 'warn', 'fa-solid fa-file-invoice', 'Aucune facture impayée ni à émettre.')}
+      </div>
+
+      <div class="card">
+        <div class="card__head"><div>
+          <h3 class="card__title"><i class="fa-solid fa-table-list"></i> Clients</h3>
+          <p class="card__subtitle">Classés par urgence. La phase suit le parcours contractuel ; l'accès indique si le client a ouvert son espace.</p>
+        </div></div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr>
+              <th>Client</th><th>Phase</th><th style="min-width:140px">Avancement</th>
+              <th>À traiter</th><th>Impayé</th><th>Accès client</th><th></th>
+            </tr></thead>
+            <tbody>
+              ${tri.map((l) => {
+                const p = l.projet;
+                const phase = l.close ? 'Mission terminée' : (l.phase.courante ? `À venir : ${l.phase.courante.label}` : 'Toutes les étapes franchies');
+                const a = l.acces;
+                const boutonAcces = l.close ? ''
+                  : `<button class="btn btn--sm ${a.etat === 'a_inviter' && a.pret || a.etat === 'a_relancer' ? 'btn--primary' : 'btn--ghost'}" data-action="inviter-client" data-id="${esc(p.id)}">
+                      <i class="fa-solid fa-user-plus"></i> ${a.etat === 'a_inviter' ? 'Inviter' : (a.etat === 'actif' ? 'Lien' : 'Relancer')}</button>`;
+                return `<tr ${l.close ? 'style="opacity:.6"' : ''}>
+                  <td><span class="table__strong">${esc(p.nom)}</span><br>
+                    <span class="table__muted">${esc(p.client?.nom || 'Porteur non renseigné')} · ${esc(p.formule)} · ${esc(p.ville || '')}</span></td>
+                  <td class="text-xs">${esc(phase)}</td>
+                  <td><div class="text-xs fw-800" style="margin-bottom:4px">${l.avancement} %</div>${progressBar(l.avancement, 'sm')}</td>
+                  <td><div class="row-tight">
+                    ${l.retards.length ? badge(`${l.retards.length} retard${l.retards.length > 1 ? 's' : ''}`, 'danger', 'fa-solid fa-clock') : ''}
+                    ${l.attentes.length ? badge(`${l.attentes.length} en attente`, 'warn', 'fa-solid fa-hourglass-half') : ''}
+                    ${l.factures.length ? badge(`${l.factures.length} facturation`, l.enRetardMontant ? 'danger' : 'brand', 'fa-solid fa-file-invoice') : ''}
+                    ${!l.retards.length && !l.attentes.length && !l.factures.length ? '<span class="table__muted">—</span>' : ''}
+                  </div></td>
+                  <td class="text-sm ${l.enRetardMontant ? 'text-danger fw-800' : ''}">${l.impaye ? esc(eurosCts(l.impaye)) : '<span class="table__muted">—</span>'}</td>
+                  <td>${badge(a.label, a.ton)}</td>
+                  <td><div class="row-tight" style="justify-content:flex-end;flex-wrap:nowrap">
+                    ${boutonAcces}
+                    <button class="btn btn--sm" data-action="traiter-client" data-id="${esc(p.id)}" data-route="dashboard">Ouvrir</button>
+                  </div></td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>`;
+  },
+
   /* ====================== CONSOLE : PORTEFEUILLE ====================== */
   'admin-projets'() {
     const projets = Store.state.projets;
@@ -3213,10 +3335,10 @@ const Views = {
                             title="${esc(x.nom)} — ${esc(x.prixLabel)}">${esc(x.code)}</button>`).join('')}
                 </div>
                 <div class="row-tight">
-                  <button class="btn btn--ghost btn--sm" data-action="lien-client" data-id="${esc(p.id)}"
-                          title="Copier le lien d'accès de ce client">
-                    <i class="fa-solid fa-link"></i> Lien
-                  </button>
+                  ${p.statutMission === 'terminee' ? '' : `<button class="btn btn--ghost btn--sm" data-action="inviter-client" data-id="${esc(p.id)}"
+                          title="${esc(Store.etatInvitation(p.id).label)}">
+                    <i class="fa-solid fa-user-plus"></i> ${Store.etatInvitation(p.id).etat === 'a_inviter' ? 'Inviter' : 'Accès'}
+                  </button>`}
                   <button class="btn btn--ghost btn--sm" data-action="fiche-client" data-id="${esc(p.id)}" title="Modifier la fiche client">
                     <i class="fa-solid fa-address-card"></i> Fiche
                   </button>
