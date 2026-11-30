@@ -633,14 +633,54 @@ const Store = {
   prestations(projetId) {
     const p = this.projet(projetId);
     if (!p) return [];
-    return prestationsDeFormule(p.formule, p.type, p.modeleJuridique).map((presta) => ({
-      ...presta,
-      // `variantes` réécrit titre, libellé du livrable ou description selon le
-      // type de structure : une MSP tient une charte interne là où un centre de
-      // santé tient un règlement de fonctionnement.
-      ...(presta.variantes?.[p.type] || {}),
-      etat: p.prestations[presta.id] || etatInitialPrestation(presta),
-    }));
+    return prestationsDeFormule(p.formule, p.type, p.modeleJuridique).map((presta) => {
+      const mode = modeCloture(presta);
+      let etat = p.prestations[presta.id] || etatInitialPrestation(presta);
+      // Ancien fonctionnement : toute étape passait par « À valider par le client ».
+      // Hors validation du client, elle redevient « En cours » ; l'expert la termine.
+      if (etat.statut === 'a_valider' && mode !== 'client') etat = { ...etat, statut: 'en_cours' };
+      // Clôture automatique : signature complète, accusé de réception de l'ARS.
+      if (etat.statut !== 'valide' && etat.statut !== 'bloque') {
+        const auto = this._clotureAuto(presta, projetId);
+        if (auto) etat = { ...etat, statut: 'valide', dateRealisation: auto.date || etat.dateRealisation, auto: auto.motif };
+      }
+      return {
+        ...presta,
+        // `variantes` réécrit titre, libellé du livrable ou description selon le
+        // type de structure : une MSP tient une charte interne là où un centre de
+        // santé tient un règlement de fonctionnement.
+        ...(presta.variantes?.[p.type] || {}),
+        cloture: mode,
+        etat,
+      };
+    });
+  },
+
+  /**
+   * Fait qui termine d'office une prestation, ou null :
+   * dossier contractuel signé, projet de santé signé par l'équipe, statuts signés,
+   * accusé de réception (ou réponse) de l'ARS sur le dépôt du projet de santé.
+   */
+  _clotureAuto(presta, projetId) {
+    const signee = (re) => this.liste('signatures', projetId).find((s) => s.statut === 'signe' && re.test(s.titre || ''));
+    if (presta.id === 'P04') {
+      const d = this.facturation(projetId).find((f) => f.type === 'devis' && f.contratSigneLe);
+      return d ? { date: d.contratSigneLe, motif: 'Dossier contractuel signé' } : null;
+    }
+    if (presta.id === 'P38') {
+      const s = signee(/projet de sant/i);
+      return s ? { date: s.date, motif: `Signé : ${s.titre}` } : null;
+    }
+    if (presta.id === 'P17') {
+      const titres = ACTES_GENERES.filter((a) => a.prestation === 'P17' && /^Statuts/.test(a.titre)).map((a) => a.titre);
+      const s = this.liste('signatures', projetId).find((x) => x.statut === 'signe' && titres.includes(x.titre));
+      return s ? { date: s.date, motif: `Signé : ${s.titre}` } : null;
+    }
+    if (presta.id === 'P19') {
+      const e = this.envois(projetId).find((x) => x.destinataire === 'ars' && ['accuse', 'reponse', 'clos'].includes(x.statut) && /projet de sant/i.test(x.objet || ''));
+      return e ? { date: e.arLe || e.envoyeLe || '', motif: `ARS : ${STATUTS_ENVOI[e.statut]?.label || e.statut}` } : null;
+    }
+    return null;
   },
 
   /**
@@ -726,9 +766,27 @@ const Store = {
     return res;
   },
 
-  /** Prestations en attente d'une action du client. */
+  /** Ce que l'on attend du client, pour le compteur de l'expert. */
+  attentesClient(projetId) {
+    return {
+      validations: this.actionsClient(projetId),
+      signatures: this.signaturesEnAttente(projetId),
+      pieces: this.piecesManquantes(projetId).filter((x) => x.par === 'client'),
+    };
+  },
+
+  /** Étapes à mener par l'expert dont l'échéance tombe dans les `jours` prochains jours. */
+  echeancesExpert(projetId, jours = 15) {
+    return this.prestationsApplicables(projetId).filter((p) => {
+      if (['valide', 'a_valider'].includes(p.etat.statut) || p.cloture === 'piece') return false;
+      const j = Dates.daysUntil(p.etat.echeance);
+      return j !== null && j >= 0 && j <= jours;
+    }).sort((a, b) => a.etat.echeance.localeCompare(b.etat.echeance));
+  },
+
+  /** Livrables soumis à la validation du client (logo, charte, déclinaisons, site, projet de santé finalisé). */
   actionsClient(projetId) {
-    return this.prestations(projetId).filter((p) => p.etat.statut === 'a_valider');
+    return this.prestations(projetId).filter((p) => p.etat.statut === 'a_valider' && p.cloture === 'client');
   },
 
   /** Prestations en retard (échéance dépassée, ni validée ni sans objet). */
@@ -935,8 +993,9 @@ const Store = {
     const p = this.projet(projetId);
     if (!p) return n;
 
+    // Livrables soumis au client : ce sont ses actions, pas celles de l'expert.
     const aValider = this.actionsClient(projetId);
-    if (aValider.length) {
+    if (aValider.length && !this.estExpert()) {
       n.push({
         ton: 'warn', icone: 'fa-solid fa-hourglass-half',
         titre: `${aValider.length} livrable${aValider.length > 1 ? 's' : ''} à valider`,
@@ -971,7 +1030,7 @@ const Store = {
       }
     }
 
-    const sigs = this.signaturesEnAttente(projetId);
+    const sigs = this.estExpert() ? [] : this.signaturesEnAttente(projetId);
     if (sigs.length) {
       n.push({
         ton: 'warn', icone: 'fa-solid fa-file-signature',
@@ -2483,7 +2542,11 @@ const Store = {
     const id = envoi.id || idUnique('env');
     const rep = await this._appelExpert('enregistrerEnvoi', { envoi: { ...envoi, id } });
     this.commit((s) => { s.envois[s.projetActifId] = rep.envois || []; });
-    return (rep.envois || []).find((e) => e.id === id);
+    const e = (rep.envois || []).find((x) => x.id === id);
+    // Dépôt du projet de santé accusé par l'ARS (formules F2, F3) : la date de dépôt fait courir le délai du solde.
+    if (e && e.destinataire === 'ars' && ['accuse', 'reponse', 'clos'].includes(e.statut) && /projet de sant/i.test(e.objet || '')
+        && this.projet()?.formule !== 'F1') this._noterRemise(e.envoyeLe || e.arLe);
+    return e;
   },
 
   async supprimerEnvoi(id) {
@@ -2602,12 +2665,9 @@ const Store = {
       else this.ajouterSignature({ titre: def.titre, desc, circuit: 'parapheur', piece: PIECE_DEPOT_ACTE[acteId] || '' });
     }
 
-    const projet = this.projet();
-    const statut = def.prestation ? projet?.prestations?.[def.prestation]?.statut : '';
-    if (def.prestation && statut !== 'valide' && statut !== 'a_valider'
-        && this.prestations().some((p) => p.id === def.prestation)) {
-      this.majPrestation(def.prestation, { statut: 'a_valider' });
-    }
+    // L'acte produit : l'étape est en cours ; elle se termine à la signature (ou par l'expert).
+    const presta = def.prestation ? this.prestations().find((p) => p.id === def.prestation) : null;
+    if (presta && presta.etat.statut === 'a_faire') this.majPrestation(def.prestation, { statut: 'en_cours' });
   },
 
   /** Ajoute un acte à signer ; le lien de signature se colle ensuite. */
@@ -2651,11 +2711,21 @@ const Store = {
     if (existant) this.majDocument(existant.id, { nom, url: etat.docUrl, date: Dates.today() });
     else this.ajouterDocument({ nom, url: etat.docUrl, cat: 'Projet', type: 'doc', auteur: 'ElodiaTech', piece: `RED-${chapitre}` });
 
-    const projet = this.projet();
-    def.prestations.forEach((pid) => {
-      const statut = projet?.prestations?.[pid]?.statut;
-      if (statut !== 'valide' && statut !== 'a_valider') this.majPrestation(pid, { statut: 'a_valider' });
+    // Chapitre validé par l'expert : ses volets sont terminés. Le document final,
+    // lui, est soumis au porteur de projet, qui valide le projet de santé.
+    this.prestations().filter((p) => def.prestations.includes(p.id)).forEach((p) => {
+      if (['valide', 'bloque'].includes(p.etat.statut)) return;
+      this.majPrestation(p.id, { statut: p.cloture === 'client' ? 'a_valider' : 'valide' });
     });
+    // Formule F1 : la remise du projet de santé finalisé fait courir le délai du solde.
+    if (chapitre === DOCUMENT_FINAL.id && this.projet()?.formule === 'F1') this._noterRemise(Dates.today());
+  },
+
+  /** Date de remise du projet ou de dépôt du dossier, sur le devis accepté, si elle manque encore. */
+  _noterRemise(date) {
+    const devis = this.devisActif();
+    if (!date || !devis || devis.statut !== 'accepte' || devis.remisLe || !this.estExpert()) return;
+    this.majFacturation({ id: devis.id, remisLe: date }).catch(() => {});
   },
 
   async synchroniser() {

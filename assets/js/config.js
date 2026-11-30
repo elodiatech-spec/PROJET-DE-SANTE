@@ -114,12 +114,13 @@ const STATUTS = {
     id: 'en_cours', label: 'En cours', couleur: 'info',
     icone: 'fa-solid fa-circle-half-stroke', poids: 0.5,
   },
+  // Réservé aux prestations dont le client valide le livrable (mode de clôture « client »).
   a_valider: {
     id: 'a_valider', label: 'À valider par le client', couleur: 'warn',
-    icone: 'fa-solid fa-hourglass-half', poids: 0.85,
+    icone: 'fa-solid fa-hourglass-half', poids: 0.75,
   },
   valide: {
-    id: 'valide', label: 'Validé', couleur: 'ok',
+    id: 'valide', label: 'Terminé', couleur: 'ok',
     icone: 'fa-solid fa-circle-check', poids: 1,
   },
   // Ni « à faire » ni « validée » : une prestation jugée non nécessaire pour
@@ -134,6 +135,48 @@ const STATUTS = {
 
 /** Cycle appliqué quand l'expert clique sur le statut d'une prestation. */
 const CYCLE_STATUTS = ['a_faire', 'en_cours', 'a_valider', 'valide'];
+
+/**
+ * Comment chaque prestation se termine. Seules les prestations « client »
+ * passent par « À valider par le client » ; les autres se terminent par une
+ * signature, une preuve obtenue, le travail d'ElodiaTech ou une pièce reçue.
+ */
+const MODES_CLOTURE = {
+  client:    { label: 'Validation du client', termine: 'Validé par le client', icone: 'fa-solid fa-user-check',
+               aide: 'Le client valide le livrable depuis son espace.' },
+  signature: { label: 'Signature',            termine: 'Signé',               icone: 'fa-solid fa-file-signature',
+               aide: 'Terminée automatiquement quand toutes les signatures sont faites.' },
+  preuve:    { label: 'Preuve obtenue',       termine: 'Obtenu',              icone: 'fa-solid fa-stamp',
+               aide: "Terminée quand la preuve est obtenue (accusé, Kbis, numéro, contrat ou convention signés)." },
+  interne:   { label: 'Travail ElodiaTech',   termine: 'Terminé',             icone: 'fa-solid fa-briefcase',
+               aide: "Terminée par l'expert ElodiaTech." },
+  piece:     { label: 'Pièce du client',      termine: 'Reçu',                icone: 'fa-solid fa-file-arrow-up',
+               aide: 'Terminée à la réception de la pièce attendue du client.' },
+};
+
+const CLOTURE_PRESTATIONS = {
+  P04: 'signature', P17: 'signature', P38: 'signature',
+  P16: 'client', P29: 'client', P30: 'client', P31: 'client', P32: 'client',
+  P19: 'preuve', P20: 'preuve', P21: 'preuve', P22: 'preuve', P23: 'preuve', P24: 'preuve', P25: 'preuve',
+  P36: 'preuve', P37: 'preuve', P39: 'preuve', P40: 'preuve', P41: 'preuve', P42: 'preuve', P43: 'preuve',
+  P44: 'piece',
+};
+
+/** Mode de clôture d'une prestation (« interne » par défaut). */
+function modeCloture(presta) {
+  return CLOTURE_PRESTATIONS[presta?.id] || 'interne';
+}
+
+/** Statuts proposés à l'expert pour une prestation : « À valider par le client » seulement si le client valide. */
+function statutsPossibles(presta) {
+  return Object.values(STATUTS).filter((s) => s.id !== 'a_valider' || modeCloture(presta) === 'client');
+}
+
+/** Libellé d'un statut, précisé par le mode de clôture (« Signé », « Obtenu »…). */
+function libelleStatut(idStatut, presta) {
+  if (idStatut === 'valide' && presta) return MODES_CLOTURE[modeCloture(presta)].termine;
+  return (STATUTS[idStatut] || STATUTS.a_faire).label;
+}
 
 /* --------------------------------------------------------------------------
    Lots de travail — regroupement des prestations

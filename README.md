@@ -552,3 +552,12 @@ Onglet de « Documents & signatures », réservé à l'expert. Règlement commun
 - **Feuille de route** : le cadrage se réduit à la signature du dossier contractuel (P01 à P03 et P05 retirés en attendant la refonte).
 - Livrets d'accueil et courriels de bienvenue : générateurs dans `outils/livret/`.
 - Tests : `tests/parcours-contractuel.mjs` (serveur), `tests/parcours-logique.mjs` (application), `tests/facturation.mjs` mis à jour.
+
+## Modes de clôture des prestations (30 novembre 2026)
+
+- Chaque prestation a un mode de clôture (`CLOTURE_PRESTATIONS`, `modeCloture`) : **validation du client** (logo, charte, déclinaisons et posts, site, projet de santé finalisé), **signature** (dossier contractuel, signatures du projet de santé, statuts), **preuve obtenue** (Kbis, RNA, dépôt ARS, FINESS, ACI, accord national, France Santé, conformité, agrément, FIR, FEDER, conventions), **travail interne** (par défaut) et **pièce du client** (équipe médicale minimale).
+- « À valider par le client » est réservé aux livrables du client ; les anciennes étapes dans cet état redeviennent « En cours ».
+- Clôtures automatiques (`Store._clotureAuto`) : dossier contractuel signé, projet de santé signé par l'équipe, statuts signés, accusé de réception (ou réponse) de l'ARS sur le dépôt du projet de santé. L'accusé (F2, F3) ou la remise du document final (F1) renseigne la date de remise qui fait courir le délai du solde.
+- Un chapitre validé dans Rédaction termine ses volets ; le document final est soumis au porteur de projet, qui le valide.
+- Tableau de bord : « Actions à conduire » (expert) et « Vos actions » (client) lisent la même source que la cloche ; l'expert voit ses alertes, relances, facturation et échéances à 15 jours, plus un compteur « En attente du client ».
+- Test : `tests/clotures-logique.mjs`.
