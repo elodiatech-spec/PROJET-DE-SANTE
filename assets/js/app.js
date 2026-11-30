@@ -1157,6 +1157,11 @@ const App = {
             ${ligne('aller-rubrique', 'fa-solid fa-address-card', 'Clients', 'Portefeuille, création d’un client, dossiers Drive', 'data-rubrique="clients"')}
             ${ligne('aller-rubrique', 'fa-solid fa-sliders', 'Réglages', 'Offres · Société & équipe · Données', 'data-rubrique="reglages"')}
             ${ligne('basculer-vue', 'fa-solid fa-eye', 'Voir comme le client', 'Affiche la plateforme telle que la voit le client suivi')}
+            <a class="file-row" href="${esc(GUIDE_EXPERT_URL)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">
+              <span class="file-icon"><i class="fa-solid fa-book-open"></i></span>
+              <div class="grow"><div class="text-sm fw-800">Guide utilisateur</div><div class="text-xs text-muted">Conduite d'une mission, écran par écran (Google Docs)</div></div>
+              <i class="fa-solid fa-arrow-up-right-from-square text-muted"></i>
+            </a>
           </div>`,
         actions: `<button class="btn btn--danger" data-action="se-deconnecter">
                     <i class="fa-solid fa-arrow-right-from-bracket"></i> Se déconnecter</button>`,

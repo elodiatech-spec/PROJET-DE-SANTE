@@ -1161,6 +1161,9 @@ const CONTENU_FORMULES = {
   F3: "Votre formule couvre l'ensemble du parcours : projet de santé, structuration juridique et dossier ARS, financements, conventions et partenariats, prestataires et outils, identité visuelle et site internet, puis l'accompagnement au déploiement et la coordination jusqu'à l'ouverture.",
 };
 
+/** Guide utilisateur de l'espace expert (Google Docs privé, dans « ElodiaTech — Projets de Santé »). */
+const GUIDE_EXPERT_URL = 'https://docs.google.com/document/d/1gflNA8D6_5v-81kVxPnDxDiyjGb3m6Nmup1P8hLxIxI/edit';
+
 /** Client invité qui n'a pas ouvert son espace après ce délai : à relancer. */
 const DELAI_RELANCE_INVITATION_JOURS = 7;
 

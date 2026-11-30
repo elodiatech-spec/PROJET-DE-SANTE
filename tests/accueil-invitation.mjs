@@ -124,6 +124,8 @@ verifier('le client ne reçoit pas ces informations', /inviteLe: projetIdUnique 
 const appJs = lire('assets/js/app.js');
 verifier('le courriel reprend livret, lien, informations du projet et règlement', /LIVRETS_ACCUEIL\[f\.code\]/.test(appJs) && /Informations du projet/.test(appJs) && /est jointe à ce courriel/.test(appJs));
 verifier('rien ne part tout seul : le moyen choisi s\'ouvre, puis est consigné', /'envoyer-invitation'\(el\)[\s\S]*?window\.open\(href[\s\S]*?Store\.noterInvitation/.test(appJs));
+verifier("guide de l'expert : lien dans le profil et la console", /GUIDE_EXPERT_URL/.test(appJs) && /GUIDE_EXPERT_URL/.test(lire('assets/js/views.js'))
+  && /^const GUIDE_EXPERT_URL = 'https:\/\/docs\.google\.com\/document\/d\/[\w-]+\/edit';$/m.test(lire('assets/js/config.js')));
 verifier('mission clôturée : invitation refusée', /statutMission === 'terminee'[\s\S]{0,80}toast\("Mission clôturée/.test(appJs));
 
 let echecs = 0;

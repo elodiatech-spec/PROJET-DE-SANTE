@@ -3168,6 +3168,7 @@ const Views = {
           <div class="row-tight">
             <button class="btn btn--sm" data-action="aller" data-route="planning"><i class="fa-solid fa-calendar-days"></i> Planning général</button>
             <button class="btn btn--sm" data-action="aller" data-route="admin-projets"><i class="fa-solid fa-address-card"></i> Fiches clients</button>
+            <a class="btn btn--sm btn--ghost" href="${esc(GUIDE_EXPERT_URL)}" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-book-open"></i> Guide utilisateur</a>
           </div>
         </div>
         <div class="grid grid-4">
