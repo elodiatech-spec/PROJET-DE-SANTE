@@ -568,3 +568,9 @@ Onglet de « Documents & signatures », réservé à l'expert. Règlement commun
 - **Inviter le client** : lien personnel, courriel de bienvenue repris des modèles du kit (livret d'accueil de la formule, suivi en ligne, prochaines étapes, règlement), ouvert dans Gmail, la messagerie ou WhatsApp ; rien ne part tout seul. La date et le moyen sont consignés (`invite_le`, `invite_canal`). Avant l'activation (dossier contractuel signé et acompte encaissé), le courriel se limite à l'ouverture de l'espace. La facture d'acompte acquittée est à joindre.
 - **Suivi de l'accès** : le script note la première et la dernière ouverture de l'espace par lien client (`premiere_connexion`, `derniere_connexion`, une écriture par jour au plus). Sans ouverture 7 jours après l'invitation, la console propose de relancer. Une mission clôturée ferme l'accès et ne peut pas être invitée.
 - Test : `tests/accueil-invitation.mjs`.
+
+## Guide utilisateur de l'expert (30 novembre 2026)
+
+- Google Docs privé « Guide utilisateur — Espace expert » dans « ElodiaTech — Projets de Santé » (`GUIDE_EXPERT_URL`).
+- Accessible depuis le menu du profil (expert) et l'en-tête de la console d'accueil. Le client n'y a pas accès : le document n'est pas partagé.
+- À mettre à jour à chaque évolution visible de la plateforme.
