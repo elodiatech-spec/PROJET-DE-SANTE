@@ -56,7 +56,11 @@ var ONGLETS = {
     "notes",
     "jeton",
     "statut_mission",
-    "clos_le"
+    "clos_le",
+    "invite_le",
+    "invite_canal",
+    "premiere_connexion",
+    "derniere_connexion"
   ],
   "Prestations": [
     "projet_id",
@@ -2438,6 +2442,24 @@ function projetDuJeton(jeton) {
   return trouve;
 }
 
+/**
+ * Trace l'ouverture de l'espace par le client (première et dernière visite,
+ * au jour près) : l'expert sait si son invitation a été suivie. Une seule
+ * écriture par jour ; une erreur ici n'empêche jamais la lecture.
+ */
+function noterConnexionClient_(projetId) {
+  try {
+    var p = projetLigne_(projetId);
+    var jour = aujourdhui_();
+    if (iso(p.derniere_connexion) === jour) return;
+    var champs = { derniere_connexion: jour };
+    if (!p.premiere_connexion) champs.premiere_connexion = jour;
+    ecrireProjet_(projetId, champs);
+  } catch (err) {
+    console.warn('Connexion client non tracée : ' + err);
+  }
+}
+
 /** Attribue un jeton aux projets qui n'en ont pas encore. */
 function genererJetonsClients() {
   var ui = SpreadsheetApp.getUi();
@@ -2598,6 +2620,11 @@ function construireDonnees(projetIdUnique) {
       jeton: projetIdUnique ? '' : (r.jeton || ''),
       statutMission: String(r.statut_mission || ''),
       closLe: iso(r.clos_le),
+      // Suivi de l'invitation : utile à l'expert seulement.
+      inviteLe: projetIdUnique ? '' : iso(r.invite_le),
+      inviteCanal: projetIdUnique ? '' : String(r.invite_canal || ''),
+      premiereConnexion: projetIdUnique ? '' : iso(r.premiere_connexion),
+      derniereConnexion: projetIdUnique ? '' : iso(r.derniere_connexion),
       prestations: {}
     };
   });
@@ -2714,7 +2741,7 @@ var ECRITURE = {
       consultantNom: 'consultant_nom', consultantEmail: 'consultant_email',
       equipe: 'equipe', surface: 'surface',
       gdocProjetSante: 'gdoc_projet_sante', driveUrl: 'drive_url', siteUrl: 'site_url',
-      notes: 'notes'
+      notes: 'notes', inviteLe: 'invite_le', inviteCanal: 'invite_canal'
     }
   },
   prestations: {
@@ -2812,6 +2839,7 @@ function doPost(e) {
 
     // --- Lecture ---
     if (requete.action === 'getAll') {
+      if (acces.role === 'client') noterConnexionClient_(acces.projetId);
       return json(acces.role === 'expert'
         ? construireDonnees()
         : construireDonnees(acces.projetId));

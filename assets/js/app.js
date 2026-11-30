@@ -277,8 +277,8 @@ const App = {
 
     document.getElementById('breadcrumb').innerHTML = `
       <span><i class="fa-solid fa-house"></i> ${Store.estExpert() ? 'Espace expert' : 'Espace client'}</span>
-      <span class="sep">/</span>
-      <span class="hide-sm">${esc(projet.nom)}</span>
+      ${route === 'accueil' ? '' : `<span class="sep">/</span>
+      <span class="hide-sm">${esc(projet.nom)}</span>`}
       <span class="sep">/</span>
       <strong>${esc(rub?.label || mod?.label || '')}</strong>
       ${onglets.length > 1 ? `<span class="sep">/</span><span>${esc(mod?.onglet || mod?.label || '')}</span>` : ''}`;
@@ -343,7 +343,7 @@ const App = {
     const corps = document.getElementById('drawer-body');
     corps.innerHTML = notifs.length
       ? notifs.map((n) => `
-          <button class="notif notif--${esc(n.ton)}" data-action="aller" data-route="${esc(n.route)}" data-close-drawer="1">
+          <button class="notif notif--${esc(n.ton)}" ${n.action ? `data-action="${esc(n.action)}" data-id="${esc(Store.state.projetActifId)}"` : `data-action="aller" data-route="${esc(n.route)}"`} data-close-drawer="1">
             <i class="${esc(n.icone)}" style="margin-top:2px"></i>
             <span class="grow">
               <span class="notif__title">${esc(n.titre)}</span>
@@ -749,131 +749,189 @@ const App = {
     toast(`Bienvenue, ${profil.nom}.`, 'ok');
   },
 
-  /* ---- Lien d'accès client ---- */
+  /* ---- Invitation du client ---- */
 
-  /**
-   * Prépare les moyens de transmission. Rien n'est envoyé d'ici : le courriel
-   * s'ouvre dans votre logiciel de messagerie, prêt à être relu puis expédié
-   * par vous.
-   */
-  afficherLienClient(projet) {
+  /** Lien personnel d'accès à l'espace du client. */
+  lienAcces(projet) {
     const base = window.location.origin + window.location.pathname;
-
     // Tant que WEB_APP_URL n'est pas renseignée dans config.js, le lien
     // transporte l'adresse de la passerelle : sans quoi le navigateur du
     // client ne saurait pas où interroger la base.
     const passerelle = Store.state.reglages.webAppUrl || '';
-    const complement = (!WEB_APP_URL && passerelle)
-      ? `&s=${encodeURIComponent(passerelle)}` : '';
-    const lien = `${base}?c=${projet.jeton}${complement}`;
-    const formule = FORMULES[projet.formule];
-    const referent = projet.consultant?.nom || 'votre référent ElodiaTech';
+    const complement = (!WEB_APP_URL && passerelle) ? `&s=${encodeURIComponent(passerelle)}` : '';
+    return `${base}?c=${projet.jeton}${complement}`;
+  },
 
-    const objet = `Votre espace de suivi — ${projet.nom}`;
-    const corpsMail =
-      `Bonjour${projet.client?.nom ? ' ' + projet.client.nom : ''},\n\n`
-      + `Votre espace de suivi en ligne est ouvert. Vous y retrouverez à tout moment :\n\n`
-      + `  • l'avancement de votre projet de santé, prestation par prestation ;\n`
-      + `  • les livrables produits par ElodiaTech ;\n`
-      + `  • les documents de votre dossier ;\n`
-      + `  • les rendez-vous à venir et les comptes rendus de nos échanges.\n\n`
-      + `Votre accès personnel :\n${lien}\n\n`
-      + `Ce lien vous est propre : conservez-le et ne le diffusez pas. `
-      + `Il ne donne accès qu'à votre dossier.\n\n`
-      + `Formule souscrite : ${formule.code} — ${formule.nom}.\n\n`
-      + `Je reste à votre disposition.\n\n`
-      + `${referent}\nElodiaTech — Ingénierie médicale`;
+  /**
+   * Courriel de bienvenue, repris des modèles du kit (Google Docs) : livret
+   * d'accueil de la formule, lien personnel, prochaines étapes, règlement.
+   * Tant que le dossier contractuel n'est pas signé et l'acompte encaissé,
+   * le courriel annonce seulement l'ouverture de l'espace.
+   */
+  courrielInvitation(projet, lien, { relance = false } = {}) {
+    const f = FORMULES[projet.formule];
+    const actif = Store.phaseMission(projet.id).faits.active;
+    const em = Store.emetteur() || {};
+    const signataire = projet.consultant?.nom || em.representant || 'ElodiaTech';
+    const lancement = Store.liste('evenements', projet.id)
+      .filter((e) => estUnEchange(e.type) && /lancement/i.test(e.titre || '') && e.date >= Dates.today())
+      .sort((a, b) => a.date.localeCompare(b.date))[0];
+    const visio = lancement
+      ? `Visioconférence de lancement : le ${Dates.formatLong(lancement.date)}${lancement.heure ? ` à ${lancement.heure}` : ''}${lancement.lien ? ` (${lancement.lien})` : ''}.`
+      : 'Visioconférence de lancement : je vous propose une date très prochainement.';
+    const solde = projet.formule === 'F1'
+      ? '3 mois après la remise du projet de santé finalisé'
+      : "3 mois après le dépôt du dossier complet auprès de l'ARS";
+    const bonjour = `Bonjour${projet.client?.nom ? ' ' + projet.client.nom : ''},`;
 
+    if (relance) {
+      return {
+        objet: `Rappel — votre espace de suivi ElodiaTech : ${projet.nom}`,
+        corps: `${bonjour}\n\n`
+          + `Je me permets de revenir vers vous : votre espace de suivi en ligne pour ${projet.nom} est ouvert, `
+          + `mais il n'a pas encore été consulté. C'est là que se trouvent la feuille de route, les documents à fournir `
+          + `et la rubrique « Informations du projet », point de départ de notre travail.\n\n`
+          + `Votre lien personnel :\n${lien}\n\n`
+          + `Votre livret d'accueil :\n${LIVRETS_ACCUEIL[projet.formule] || ''}\n\n`
+          + `Si le lien ne s'ouvre pas, répondez simplement à ce courriel : je vous en adresserai un nouveau.\n\n`
+          + `Bien cordialement,\n\n${signataire}\nElodiaTech · Ingénierie médicale`
+          + `${em.telephone ? '\n' + em.telephone : ''}${projet.consultant?.email ? '\n' + projet.consultant.email : ''}`,
+      };
+    }
+
+    const ouverture = actif
+      ? `Merci pour votre confiance. Votre dossier contractuel est signé et votre acompte encaissé : l'accompagnement Formule ${f.code} · ${f.nom} pour le projet ${projet.nom} démarre, votre projet est activé.`
+      : `Votre espace de suivi en ligne pour le projet ${projet.nom} (Formule ${f.code} · ${f.nom}) est ouvert.`;
+
+    const corps = `${bonjour}\n\n${ouverture}\n\n`
+      + `${CONTENU_FORMULES[f.code] || ''} La durée indicative de l'accompagnement est de ${f.dureeMois} mois ; `
+      + `elle dépend de la disponibilité de l'équipe et des délais d'instruction des administrations.\n\n`
+      + `VOTRE LIVRET D'ACCUEIL\n`
+      + `Pour bien démarrer, nous avons préparé un livret qui présente les maisons et centres de santé, l'intérêt de l'exercice coordonné `
+      + `pour les praticiens, les patients et le territoire, les grandes étapes de la création jusqu'au lancement, les financements, `
+      + `la télésanté et les règles de communication :\n${LIVRETS_ACCUEIL[f.code] || ''}\n\n`
+      + `UN SUIVI ENTIÈREMENT EN LIGNE\n`
+      + `Le suivi de votre projet se fait en ligne, dans un espace réservé à votre équipe, accessible sur ordinateur, tablette et téléphone :\n`
+      + `${lien}\n\n`
+      + `Vous y retrouvez la feuille de route et l'avancement, les documents et les pièces à fournir, les livrables à relire et à valider, `
+      + `les signatures électroniques, nos échanges et les comptes rendus. Ce lien est personnel : merci de ne le partager qu'avec les membres `
+      + `de votre équipe. L'accès est fermé à la clôture de la mission : pensez à télécharger les documents que vous souhaitez conserver. `
+      + `Pour transmettre vos documents, privilégiez le dépôt dans votre espace plutôt que l'envoi par courriel.\n\n`
+      + `VOS PROCHAINES ÉTAPES\n`
+      + `1. Ouvrez votre espace avec le lien ci-dessus.\n`
+      + `2. Complétez la rubrique « Informations du projet » de votre espace : c'est le seul formulaire à remplir.\n`
+      + `3. ${visio}\n`
+      + `4. Désignez un référent dans votre équipe : il sera notre interlocuteur principal.\n\n`
+      + (actif
+        ? `RÈGLEMENT\nVotre facture d'acompte (${ECHEANCIER[0].part} %), acquittée, est jointe à ce courriel. `
+          + `Le solde de ${ECHEANCIER[1].part} % sera facturé à la validation du projet de santé par l'ARS ou, au plus tard, ${solde} `
+          + `(conditions particulières, article 2).\n\n`
+        : '')
+      + `Je reste à votre disposition pour toute question et me réjouis de construire ce projet avec vous.\n\n`
+      + `Bien cordialement,\n\n${signataire}\nElodiaTech · Ingénierie médicale\n${em.ville || 'Fort-de-France, Martinique'}`
+      + `${projet.consultant?.email ? '\n' + projet.consultant.email : ''}${em.telephone ? '\n' + em.telephone : ''}`;
+
+    return {
+      objet: actif ? `Bienvenue chez ElodiaTech : votre accompagnement « ${f.nom} » démarre` : `Votre espace de suivi ElodiaTech — ${projet.nom}`,
+      corps,
+    };
+  },
+
+  /**
+   * Fenêtre « Inviter le client ». Rien n'est envoyé d'ici : le courriel
+   * s'ouvre dans Gmail ou votre messagerie, prêt à être relu puis expédié
+   * par vous. Le moyen choisi est consigné avec la date.
+   */
+  afficherInvitation(projet) {
+    const lien = this.lienAcces(projet);
+    const acces = Store.etatInvitation(projet.id);
+    const phase = Store.phaseMission(projet.id);
+    const relance = acces.etat === 'a_relancer' || acces.etat === 'invite';
+    const { objet, corps } = this.courrielInvitation(projet, lien, { relance });
     const destinataire = projet.client?.email || '';
-    const mailto = `mailto:${encodeURIComponent(destinataire)}`
-      + `?subject=${encodeURIComponent(objet)}&body=${encodeURIComponent(corpsMail)}`;
-
-    // Gmail permet de désigner le compte expéditeur : l'invitation part bien
-    // de l'adresse professionnelle, pas du compte personnel du navigateur.
-    const expediteur = Store.expertParNom(projet.consultant?.nom)?.email
-      || projet.consultant?.email || '';
+    const expediteur = Store.expertParNom(projet.consultant?.nom)?.email || projet.consultant?.email || '';
     const gmail = 'https://mail.google.com/mail/'
       + (expediteur ? `?authuser=${encodeURIComponent(expediteur)}&` : '?')
       + `view=cm&fs=1&to=${encodeURIComponent(destinataire)}`
-      + `&su=${encodeURIComponent(objet)}&body=${encodeURIComponent(corpsMail)}`;
-
-    // Sans indicatif fiable, aucun lien : mieux vaut rien qu'un mauvais numéro.
+      + `&su=${encodeURIComponent(objet)}&body=${encodeURIComponent(corps)}`;
+    const mailto = `mailto:${encodeURIComponent(destinataire)}?subject=${encodeURIComponent(objet)}&body=${encodeURIComponent(corps)}`;
     const numero = numeroInternational(projet.client?.tel, projet.client?.indicatif);
-    const texteWa = `Bonjour, voici votre espace de suivi ElodiaTech pour ${projet.nom} : ${lien}`;
+    const texteWa = `Bonjour, voici votre espace de suivi ElodiaTech pour ${projet.nom} : ${lien}\n`
+      + `Votre livret d'accueil : ${LIVRETS_ACCUEIL[projet.formule] || ''}`;
     const whatsapp = numero ? `https://wa.me/${numero}?text=${encodeURIComponent(texteWa)}` : '';
+    const facture = Store.factureAcompte(projet.id);
+
+    const manques = [];
+    if (!phase.faits.contrat) manques.push('dossier contractuel non signé');
+    if (!phase.faits.acompte) manques.push('acompte non encaissé');
+    if (!destinataire) manques.push('aucune adresse électronique dans la fiche client');
+
+    const canal = (id, href, icone, couleur, titre, detail, cible = '_blank') => `
+      <button type="button" class="file-row" style="width:100%;text-align:left" data-action="envoyer-invitation"
+              data-id="${esc(projet.id)}" data-canal="${esc(id)}" data-href="${esc(href)}" data-cible="${esc(cible)}">
+        <span class="file-icon" style="color:${couleur}"><i class="${icone}"></i></span>
+        <span class="grow">
+          <span class="text-sm fw-800" style="display:block">${titre}</span>
+          <span class="text-xs text-muted">${detail}</span>
+        </span>
+        <i class="fa-solid fa-arrow-up-right-from-square text-muted text-xs"></i>
+      </button>`;
 
     Modal.open({
-      titre: `Accès de ${projet.client?.nom || projet.nom}`,
-      soustitre: 'Ce lien ouvre son dossier, et lui seul.',
+      titre: `${relance ? 'Relancer' : 'Inviter'} ${projet.client?.nom || projet.nom}`,
+      soustitre: `${projet.nom} · Formule ${projet.formule} — ${acces.label}`,
       corps: `
+        ${manques.length ? `
+        <div class="card card--flat" style="margin-bottom:14px;border-left:3px solid var(--warn-500)">
+          <p class="text-sm"><strong>À vérifier avant l'envoi :</strong> ${esc(manques.join(' · '))}.</p>
+          ${!phase.faits.active ? `<p class="text-xs text-muted" style="margin-top:6px">
+            Le courriel se limite alors à l'ouverture de l'espace : il ne mentionne ni l'activation du projet ni la facture d'acompte.</p>` : ''}
+        </div>` : ''}
+
         <div class="field">
           <label class="field__label" for="lien-client-champ">Lien personnel</label>
           <div class="input-group">
             <input type="text" id="lien-client-champ" class="input--mono" readonly value="${esc(lien)}">
-            <button class="btn btn--primary" data-action="copier-lien"><i class="fa-solid fa-copy"></i> Copier</button>
+            <button class="btn" data-action="copier-lien"><i class="fa-solid fa-copy"></i> Copier</button>
           </div>
         </div>
 
-        <h4 class="section-title" style="margin:18px 0 10px"><i class="fa-solid fa-paper-plane"></i> Le lui transmettre</h4>
+        <details style="margin:12px 0">
+          <summary class="text-sm fw-800" style="cursor:pointer">Relire le courriel (${esc(relance ? 'relance' : 'bienvenue')})</summary>
+          <p class="text-xs text-muted" style="margin:8px 0 4px">Objet : ${esc(objet)}</p>
+          <pre class="text-xs" style="white-space:pre-wrap;max-height:260px;overflow:auto;background:var(--surface-2,#f5f7fa);padding:10px;border-radius:8px">${esc(corps)}</pre>
+        </details>
+
+        <h4 class="section-title" style="margin:14px 0 10px"><i class="fa-solid fa-paper-plane"></i> Envoyer l'invitation</h4>
         <div class="stack-xs">
-          <a class="file-row" href="${esc(gmail)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">
-            <span class="file-icon" style="color:var(--danger-500)"><i class="fa-solid fa-envelope-open-text"></i></span>
-            <span class="grow">
-              <span class="text-sm fw-800" style="display:block">Par Gmail${expediteur ? '' : ' (compte par défaut)'}</span>
-              <span class="text-xs text-muted">
-                ${expediteur ? `Depuis ${esc(expediteur)}` : 'Aucune adresse dans votre fiche expert'}
-                ${destinataire ? ` vers ${esc(destinataire)}` : ''}
-              </span>
-            </span>
-            <i class="fa-solid fa-arrow-up-right-from-square text-muted text-xs"></i>
-          </a>
-
-          <a class="file-row" href="${esc(mailto)}" style="text-decoration:none">
-            <span class="file-icon" style="color:var(--brand-500)"><i class="fa-solid fa-envelope"></i></span>
-            <span class="grow">
-              <span class="text-sm fw-800" style="display:block">Par votre logiciel de messagerie</span>
-              <span class="text-xs text-muted">${destinataire
-                ? `Message pré-rédigé à ${esc(destinataire)}`
-                : "Aucune adresse dans la fiche — le message s'ouvrira sans destinataire"}</span>
-            </span>
-            <i class="fa-solid fa-arrow-up-right-from-square text-muted text-xs"></i>
-          </a>
-
-          ${whatsapp ? `
-          <a class="file-row" href="${esc(whatsapp)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">
-            <span class="file-icon" style="color:var(--ok-500)"><i class="fa-brands fa-whatsapp"></i></span>
-            <span class="grow">
-              <span class="text-sm fw-800" style="display:block">Par WhatsApp</span>
-              <span class="text-xs text-muted">Message pré-rédigé au +${esc(numero)}</span>
-            </span>
-            <i class="fa-solid fa-arrow-up-right-from-square text-muted text-xs"></i>
-          </a>`
-          : `
-          <div class="file-row" style="opacity:.7">
-            <span class="file-icon" style="color:var(--text-muted)"><i class="fa-brands fa-whatsapp"></i></span>
-            <span class="grow">
-              <span class="text-sm fw-800" style="display:block">Par WhatsApp — indisponible</span>
-              <span class="text-xs text-muted">
-                ${projet.client?.tel
-                  ? "Le numéro est incomplet. Vérifiez l'indicatif pays dans la fiche client."
-                  : 'Aucun téléphone dans la fiche client.'}
-              </span>
-            </span>
-            <button class="btn btn--sm" data-action="fiche-client" data-id="${esc(projet.id)}">Ouvrir la fiche</button>
-          </div>`}
+          ${canal('gmail', gmail, 'fa-solid fa-envelope-open-text', 'var(--danger-500)', `Par Gmail${expediteur ? '' : ' (compte par défaut)'}`,
+            `${expediteur ? `Depuis ${esc(expediteur)}` : 'Aucune adresse dans votre fiche expert'}${destinataire ? ` vers ${esc(destinataire)}` : ''}`)}
+          ${canal('messagerie', mailto, 'fa-solid fa-envelope', 'var(--brand-500)', 'Par votre logiciel de messagerie',
+            destinataire ? `Message pré-rédigé à ${esc(destinataire)}` : "Le message s'ouvrira sans destinataire", '_self')}
+          ${whatsapp
+            ? canal('whatsapp', whatsapp, 'fa-brands fa-whatsapp', 'var(--ok-500)', 'Par WhatsApp', `Lien et livret au +${esc(numero)}`)
+            : `<div class="file-row" style="opacity:.7">
+                <span class="file-icon" style="color:var(--text-muted)"><i class="fa-brands fa-whatsapp"></i></span>
+                <span class="grow"><span class="text-sm fw-800" style="display:block">Par WhatsApp — indisponible</span>
+                  <span class="text-xs text-muted">${projet.client?.tel ? "Numéro incomplet : vérifiez l'indicatif dans la fiche client." : 'Aucun téléphone dans la fiche client.'}</span></span>
+                <button class="btn btn--sm" data-action="fiche-client" data-id="${esc(projet.id)}">Ouvrir la fiche</button>
+              </div>`}
         </div>
 
-        <div class="card card--flat" style="margin-top:16px;border-left:3px solid var(--warn-500)">
-          <p class="text-sm text-soft">
-            Ce lien tient lieu de mot de passe : toute personne qui l'obtient accède au dossier.
-            Ne le publiez pas et ne le mettez pas dans un message collectif.
-          </p>
-          <p class="text-sm text-muted" style="margin-top:8px">
-            Pour l'invalider : videz la cellule « jeton » de ce projet dans la feuille,
-            puis rouvrez cette fenêtre — un nouveau lien sera créé et l'ancien cessera de fonctionner.
-          </p>
+        ${facture && !relance && phase.faits.active ? `
+        <div class="card card--flat" style="margin-top:14px">
+          <p class="text-sm"><i class="fa-solid fa-paperclip"></i> <strong>Pièce jointe :</strong> facture d'acompte ${esc(facture.numero)}, acquittée.</p>
+          ${urlSure(facture.docUrl) ? `<a class="btn btn--sm" style="margin-top:8px" href="${esc(urlSure(facture.docUrl))}" target="_blank" rel="noopener noreferrer">
+            <i class="fa-solid fa-file-invoice"></i> Ouvrir la facture (Fichier → Télécharger → PDF)</a>` : ''}
+        </div>` : ''}
+
+        <div class="card card--flat" style="margin-top:14px;border-left:3px solid var(--warn-500)">
+          <p class="text-sm text-soft">Ce lien tient lieu de mot de passe : il ouvre ce dossier, et lui seul. Ne le mettez pas dans un message collectif.
+            L'ouverture de l'espace par le client s'affiche ensuite dans la console d'accueil.</p>
+          <p class="text-xs text-muted" style="margin-top:6px">Pour l'invalider : videz la cellule « jeton » de ce projet dans la feuille, puis rouvrez cette fenêtre.</p>
         </div>`,
-      actions: '<button class="btn" data-action="fermer-modal">Fermer</button>',
+      actions: `${acces.etat !== 'a_inviter' ? '' : `<button class="btn btn--ghost" data-action="noter-invitation" data-id="${esc(projet.id)}" data-canal="autre">Déjà invité autrement</button>`}
+        <button class="btn" data-action="fermer-modal">Fermer</button>`,
     });
   },
 
@@ -2655,10 +2713,34 @@ const App = {
     },
 
     /* --- Console : projets --- */
-    /** Donne le lien d'accès d'un client et les moyens de le lui transmettre. */
+    /** « Inviter le client » : lien d'accès, courriel de bienvenue avec le livret, suivi de l'invitation. */
+    'inviter-client'(el) { return this.actions['lien-client'].call(this, el); },
+
+    /** Ouvre le moyen d'envoi choisi et consigne l'invitation. */
+    'envoyer-invitation'(el) {
+      const href = el.dataset.href;
+      if (el.dataset.cible === '_self') window.location.href = href;
+      else window.open(href, '_blank', 'noopener');
+      const p = Store.projet(el.dataset.id);
+      const premiere = !p.inviteLe;
+      Store.noterInvitation(el.dataset.id, el.dataset.canal);
+      Modal.close();
+      toast(premiere ? 'Invitation consignée : relisez le courriel puis envoyez-le.' : 'Relance consignée.', 'ok');
+    },
+
+    'noter-invitation'(el) {
+      Store.noterInvitation(el.dataset.id, el.dataset.canal || 'autre');
+      Modal.close();
+      toast('Invitation consignée.', 'ok');
+    },
+
     async 'lien-client'(el) {
       const projet = Store.projet(el.dataset.id);
       if (!projet) return;
+      if (projet.statutMission === 'terminee') {
+        toast("Mission clôturée : l'accès du client est fermé. Rouvrez la mission pour l'inviter à nouveau.", 'warn');
+        return;
+      }
 
       if (!projet.jeton) {
         try {
@@ -2679,7 +2761,7 @@ const App = {
         }
       }
 
-      App.afficherLienClient(Store.projet(el.dataset.id));
+      App.afficherInvitation(Store.projet(el.dataset.id));
     },
 
     'copier-texte'(el) {
@@ -2867,6 +2949,12 @@ const App = {
         danger: true,
         onConfirm: () => { Store.supprimerPrestataire(el.dataset.id); toast('Prestataire retiré.', 'ok'); },
       });
+    },
+
+    /** Depuis la console d'accueil : ouvre le dossier du client à la page où traiter le point. */
+    'traiter-client'(el) {
+      Store.setProjet(el.dataset.id);
+      App.aller(el.dataset.route || 'dashboard');
     },
 
     'ouvrir-projet'(el) {

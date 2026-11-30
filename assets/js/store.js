@@ -1004,6 +1004,23 @@ const Store = {
       });
     }
 
+    // Accès du client : à ouvrir dès le projet activé, à relancer s'il n'a pas suivi.
+    if (this.estExpert()) {
+      const acces = this.etatInvitation(projetId);
+      if (acces?.etat === 'a_inviter' && acces.pret) {
+        n.push({
+          ton: 'warn', icone: 'fa-solid fa-user-plus', titre: 'Inviter le client dans son espace',
+          texte: 'Dossier contractuel signé et acompte encaissé : envoyez le courriel de bienvenue avec le livret d\'accueil',
+          action: 'inviter-client', bouton: 'Inviter', route: 'admin-projets',
+        });
+      } else if (acces?.etat === 'a_relancer') {
+        n.push({
+          ton: 'warn', icone: 'fa-solid fa-user-clock', titre: 'Invitation sans suite',
+          texte: `${acces.label} : relancez le client`, action: 'inviter-client', bouton: 'Relancer', route: 'admin-projets',
+        });
+      }
+    }
+
     // Informations du projet encore incomplètes.
     const q = this.completudeQuestionnaire(projetId);
     if (q.pct < 100) {
@@ -1217,7 +1234,7 @@ const Store = {
       s.chargement = false;
       s.role = role === 'expert' ? 'expert' : 'client';
       if (projetId && s.projets.some((p) => p.id === projetId)) s.projetActifId = projetId;
-      s.route = 'dashboard';
+      s.route = s.role === 'expert' ? 'accueil' : 'dashboard';
     });
   },
 
@@ -1298,7 +1315,7 @@ const Store = {
       s.chargement = false;
       s.role = role;
       s.projetActifId = data.projets[0].id;
-      s.route = 'dashboard';
+      s.route = role === 'expert' ? 'accueil' : 'dashboard';
     });
 
     return { role, projets: data.projets.length };
@@ -2135,6 +2152,8 @@ const Store = {
       driveUrl: projet.driveUrl,
       siteUrl: projet.siteUrl,
       notes: projet.notes,
+      inviteLe: projet.inviteLe,
+      inviteCanal: projet.inviteCanal,
     };
   },
 
@@ -2446,6 +2465,123 @@ const Store = {
       sorties.push({ titre: 'Facture de solde à émettre', texte: `Solde de ${ECHEANCIER[1].part} % exigible depuis le ${Dates.format(exigible)}` });
     }
     return sorties;
+  },
+
+  /* ---- Invitation du client ---- */
+
+  /**
+   * Où en est l'accès du client à son espace.
+   * `etat` : 'ferme' (mission clôturée), 'a_inviter', 'invite' (jamais ouvert),
+   * 'a_relancer' (invité, pas ouvert depuis le délai), 'actif' (déjà ouvert).
+   */
+  etatInvitation(projetId) {
+    const p = this.projet(projetId);
+    if (!p) return null;
+    const pret = this.phaseMission(projetId).faits.active;
+    if (p.statutMission === 'terminee') return { etat: 'ferme', pret, label: 'Accès fermé', ton: 'neutre' };
+    if (p.premiereConnexion || p.derniereConnexion) {
+      return { etat: 'actif', pret, label: `Espace ouvert, dernière visite le ${Dates.format(p.derniereConnexion || p.premiereConnexion)}`, ton: 'ok' };
+    }
+    if (!p.inviteLe) {
+      return { etat: 'a_inviter', pret, label: pret ? 'À inviter' : 'Pas encore invité', ton: pret ? 'warn' : 'neutre' };
+    }
+    const jours = -Dates.daysUntil(p.inviteLe);
+    return jours >= DELAI_RELANCE_INVITATION_JOURS
+      ? { etat: 'a_relancer', pret, label: `Invité le ${Dates.format(p.inviteLe)}, espace jamais ouvert`, ton: 'warn', jours }
+      : { etat: 'invite', pret, label: `Invité le ${Dates.format(p.inviteLe)}`, ton: 'brand', jours };
+  },
+
+  /** Consigne l'invitation (date et moyen) sur la fiche du projet. */
+  noterInvitation(projetId, canal) {
+    this.majProjet({ inviteLe: Dates.today(), inviteCanal: canal }, projetId);
+  },
+
+  /** Facture d'acompte acquittée du devis actif, à joindre au courriel de bienvenue. */
+  factureAcompte(projetId) {
+    const devis = this.devisActif(projetId);
+    if (!devis) return null;
+    return this.facturation(projetId).find((f) => f.type === 'facture' && f.devisId === devis.id
+      && f.tranche === ECHEANCIER[0].tranche && f.statut !== 'annulee') || null;
+  },
+
+  /* ---- Console d'accueil : tout le portefeuille ---- */
+
+  /**
+   * Ce qui demande attention, client par client : retards, attentes du client,
+   * factures impayées ou à émettre, accès à l'espace. Chaque entrée porte la
+   * page où la traiter.
+   */
+  portefeuille() {
+    const euros = (n) => n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+    return this.state.projets.map((p) => {
+      const id = p.id;
+      const close = p.statutMission === 'terminee';
+      const retards = [];
+      const attentes = [];
+      const factures = [];
+
+      if (!close) {
+        this.enRetard(id).forEach((x) => retards.push({
+          titre: x.titre, texte: `Échéance dépassée depuis ${-Dates.daysUntil(x.etat.echeance)} j (${Dates.format(x.etat.echeance)})`,
+          route: 'feuille-route', date: x.etat.echeance,
+        }));
+        this.envoisARelancer(id).forEach((e) => retards.push({
+          titre: `Relancer ${e.destinataire}`, texte: e.objet, route: 'envois', date: e.relanceLe || e.envoyeLe,
+        }));
+        const rel = this.signaturesARelancer(id);
+        rel.signataires.forEach((x) => retards.push({
+          titre: `Signature à relancer : ${x.nom}`, texte: x.docTitre, route: 'signatures', date: x.relanceLe || x.envoyeLe,
+        }));
+        rel.parapheurs.forEach((x) => retards.push({
+          titre: 'Signature à relancer', texte: x.titre, route: 'signatures', date: x.relance || x.envoye,
+        }));
+
+        const a = this.attentesClient(id);
+        a.validations.forEach((x) => attentes.push({ titre: `À valider : ${x.titre}`, texte: 'Livrable soumis au client', route: 'feuille-route' }));
+        a.signatures.forEach((x) => attentes.push({ titre: `À signer : ${x.titre}`, texte: x.desc || 'Signature attendue', route: 'signatures' }));
+        if (a.pieces.length) {
+          attentes.push({
+            titre: `${a.pieces.length} pièce${a.pieces.length > 1 ? 's' : ''} à fournir`,
+            texte: a.pieces.map((x) => x.nom).slice(0, 3).join(' · '), route: 'depot',
+          });
+        }
+        const q = this.completudeQuestionnaire(id);
+        if (q.pct < 100 && this.phaseMission(id).faits.active) {
+          attentes.push({ titre: `Informations du projet : ${q.pct} %`, texte: `${q.total - q.faits} élément(s) à renseigner par le client`, route: 'questionnaire' });
+        }
+      }
+
+      this.facturesEnRetard(id).forEach((f) => factures.push({
+        ton: 'danger', titre: `${f.numero} impayée`, texte: `${euros(f.montantTtc)} · échue depuis ${-Dates.daysUntil(f.echeance)} j`,
+        route: 'facturation', montant: f.montantTtc,
+      }));
+      this.facturation(id).filter((f) => f.type === 'facture' && f.statut === 'emise' && !this.factureEnRetard(f)).forEach((f) => factures.push({
+        ton: 'warn', titre: `${f.numero} en attente de paiement`, texte: `${euros(f.montantTtc)}${f.echeance ? ` · échéance ${Dates.format(f.echeance)}` : ''}`,
+        route: 'facturation', montant: f.montantTtc,
+      }));
+      this.facturation(id).filter((f) => f.type === 'appel' && f.statut === 'emis').forEach((f) => factures.push({
+        ton: 'warn', titre: `Acompte ${f.numero} non réglé`, texte: `${euros(f.montantTtc || 0)} · demande du ${Dates.format(f.dateDoc)}`,
+        route: 'facturation', montant: 0,
+      }));
+      this.facturesAEmettre(id).forEach((x) => factures.push({ ton: 'info', titre: x.titre, texte: x.texte, route: 'facturation', montant: 0 }));
+
+      const acces = this.etatInvitation(id);
+      if (acces && !close && acces.pret && acces.etat === 'a_inviter') {
+        attentes.unshift({ titre: 'Inviter le client', texte: 'Dossier contractuel signé et acompte encaissé : son espace peut être ouvert', action: 'inviter-client', bouton: 'Inviter' });
+      }
+      if (acces?.etat === 'a_relancer') {
+        retards.push({ titre: 'Invitation sans suite', texte: `${acces.label} : relancez le client`, action: 'inviter-client', bouton: 'Relancer', date: p.inviteLe });
+      }
+
+      retards.sort((x, y) => String(x.date || '').localeCompare(String(y.date || '')));
+      const impaye = Math.round(factures.reduce((t, f) => t + (f.montant || 0), 0) * 100) / 100;
+      return {
+        projet: p, close, phase: this.phaseMission(id), avancement: this.avancement(id), acces,
+        retards, attentes, factures, impaye,
+        enRetardMontant: Math.round(this.facturesEnRetard(id).reduce((t, f) => t + f.montantTtc, 0) * 100) / 100,
+        poids: retards.length * 3 + factures.filter((f) => f.ton === 'danger').length * 3 + attentes.length + factures.length,
+      };
+    });
   },
 
   /** Totaux du dossier : facturé, encaissé, reste dû, en retard (TTC, hors factures annulées). */
